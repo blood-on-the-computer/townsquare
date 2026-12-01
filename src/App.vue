@@ -23,7 +23,7 @@
     ></video>
     <div class="backdrop"></div>
     <transition name="blur">
-      <WorldLobby v-if="!session.sessionId" @enterRoom="handleEnterRoom($event)"></WorldLobby>
+      <WorldLobby v-if="!session.sessionId && !players.length" @enterRoom="handleEnterRoom($event)"></WorldLobby>
       <Intro v-else-if="!players.length" @trigger="handleTrigger($event)"></Intro>
       <TownInfo v-if="players.length && !session.nomination"></TownInfo>
       <Vote v-if="session.nomination"></Vote>
