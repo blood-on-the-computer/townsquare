@@ -1397,7 +1397,9 @@ li.move:not(.from) .player .overlay svg.move {
   position: absolute;
   right: 2%;
   top: 1%;
-  z-index: 3;
+  // 必须高于顶部名字条 .player > .name（那里为了压过离线遮罩设成了 z-index:4），
+  // 否则玩家收到说书人消息时，右上角红点会被名字条/头像区域盖住。给足更高层级。
+  z-index: 6;
   pointer-events: none;
   background: rgb(255, 51, 85);
   border-radius: 100%;

@@ -1046,6 +1046,11 @@ export default {
   position: absolute;
   right: 2%;
   top: 1%;
+  // 红点必须盖在说书人头像（Token 的 .icon 背景图）之上：
+  // .icon / .token:before 是定位元素且 DOM 在红点之后，默认（z-index:auto）会盖住红点。
+  // 这里显式抬到它们的上面，避免“有消息但红点被头像压住看不见”。
+  z-index: 3;
+  pointer-events: none;
   background: rgb(255, 51, 85);
   border-radius: 100%;
   width: 20px;
