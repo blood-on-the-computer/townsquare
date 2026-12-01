@@ -38,7 +38,6 @@ const S = cfg => ({
   demon: null,
   clearMinion: false, // 移除全部爪牙（如"由你决定谁是什么爪牙"）
   note: "",
-  special: false, // 人数模型表达不了，只能提示说书人手工处理
   ...cfg
 });
 
@@ -166,8 +165,7 @@ export function setupEffectOf(role) {
   // ③ 剧本标了 setup、文案又提到阵营，却读不出数值：交给人判断，绝不瞎猜
   if (role.setup === true && /外来者|镇民|爪牙|恶魔/.test(text)) {
     return S({
-      note: "剧本标了设置调整，但能力文本里没读出具体数值，请手动核对",
-      special: true
+      note: "剧本标了设置调整，但能力文本里没读出具体数值，请手动核对"
     });
   }
   return null;
@@ -206,8 +204,7 @@ export function perceptionOf(role) {
         return {
           own,
           replaceWith: team,
-          detach: true,
-          post: `${role.name} 会以为自己就是那张${TEAM_CN[team]}牌`
+          detach: true
         };
       }
     }
@@ -215,13 +212,7 @@ export function perceptionOf(role) {
   return null;
 }
 
-/** 兼容旧调用：只看第一层 */
-export const isSetupRole = role => !!setupEffectOf(role);
-/** 只看第二层 */
-export const isPerceptionRole = role => !!perceptionOf(role);
-
 const signed = n => (n > 0 ? `+${n}` : String(n));
-const plus = n => (n > 0 ? `+${n}` : String(n));
 
 /** 调整有多个方向时统一取左值 */
 export const applyValue = range => (range ? range[0] : 0);
@@ -274,7 +265,7 @@ export function effectDetail(eff) {
     bits.push(
       a === b
         ? `${cn} ${signed(a)}（固定）`
-        : `${cn} 可选 ${plus(a)}~${plus(b)}，本次取 ${signed(a)}`
+        : `${cn} 可选 ${signed(a)}~${signed(b)}，本次取 ${signed(a)}`
     );
   };
   each(TEAM_CN.outsider, eff.outsider);
@@ -311,15 +302,7 @@ export function selectedPerceptions(roles) {
     const key = role.id || role.name;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({
-      role,
-      name: role.name,
-      spec,
-      detached: !role.selected,
-      text: spec.replaceWith
-        ? `留在${TEAM_CN[spec.own]}，拿一张${TEAM_CN[spec.replaceWith]}牌当伪装`
-        : spec.post
-    });
+    out.push({ role, name: role.name, spec });
   });
   return out;
 }
@@ -349,32 +332,13 @@ export function computeTargets({
     minion: base.minion,
     demon: base.demon
   };
-  const applied = [];
-
   // 第一层：人数加减（取左值）
   let clearMinion = false;
-  setupEffects.forEach(({ name, eff }) => {
-    const bits = [];
-    if (eff.outsider) {
-      const v = applyValue(eff.outsider);
-      t.outsider += v;
-      bits.push(`外来者 ${signed(v)}`);
-    }
-    if (eff.minion) {
-      const v = applyValue(eff.minion);
-      t.minion += v;
-      bits.push(`爪牙 ${signed(v)}`);
-    }
-    if (eff.demon) {
-      const v = applyValue(eff.demon);
-      t.demon += v;
-      bits.push(`恶魔 ${signed(v)}`);
-    }
-    if (eff.clearMinion) {
-      clearMinion = true;
-    }
-    if (eff.note) bits.push(eff.note);
-    applied.push({ name, text: bits.join("，") || "需人工确认" });
+  setupEffects.forEach(({ eff }) => {
+    if (eff.outsider) t.outsider += applyValue(eff.outsider);
+    if (eff.minion) t.minion += applyValue(eff.minion);
+    if (eff.demon) t.demon += applyValue(eff.demon);
+    if (eff.clearMinion) clearMinion = true;
   });
   if (clearMinion) t.minion = 0;
   t.minion = Math.max(0, t.minion);
@@ -424,24 +388,6 @@ export function computeTargets({
     }
   });
 
-  perceptions.forEach(({ role, name, spec }) => {
-    if (!spec || !spec.replaceWith || !spec.detach) {
-      applied.push({ name, text: "认知覆盖，不改人数" });
-      return;
-    }
-    const blocked = unplaceable.some(item => String(item.id) === String(role.id));
-    applied.push({
-      name,
-      text: blocked
-        ? `${TEAM_CN[spec.own]}名额已为 0，无法在场（已取消勾选）`
-        : `留在${TEAM_CN[spec.own]}，拿一张${TEAM_CN[spec.replaceWith]}牌当伪装（不额外占人数）`
-    });
-  });
-
-  t.minion = Math.max(0, t.minion);
-  t.demon = Math.max(0, t.demon);
-  t.outsider = Math.max(0, t.outsider);
-
   // 镇民是余数：总数必须等于玩家人数
   t.townsfolk = playerCount - t.outsider - t.minion - t.demon;
 
@@ -452,7 +398,7 @@ export function computeTargets({
     };
   }
 
-  return { ok: true, clamped, clampDir, warnings, unplaceable, targets: t, applied };
+  return { ok: true, clamped, clampDir, warnings, unplaceable, targets: t };
 }
 
 export const compositionText = t => TEAMS.map(team => t[team]).join("/");
