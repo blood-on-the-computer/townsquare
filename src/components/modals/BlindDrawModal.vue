@@ -33,9 +33,16 @@
           <Token :role="myRole" :show-corner="false" />
         </template>
 
-        <!-- 已被别人抽走：黑色牌背(death.png)，正中显示抽取者 名/N号 -->
+        <!-- 已被抽走：说书人端显示真实角色图标（保留抽取者 名/N号）；其他玩家仍显示黑色牌背 -->
         <template v-else-if="isTaken(slot)">
-          <div class="bd-black">
+          <template v-if="!session.isSpectator && roleAtSlot(slot)">
+            <Token :role="roleAtSlot(slot)" :show-corner="false" />
+            <div class="bd-taken-tag">
+              <span class="bd-name">{{ takenOf(slot).name }}</span>
+              <span class="bd-seat">{{ takenOf(slot).seat + 1 }}号</span>
+            </div>
+          </template>
+          <div class="bd-black" v-else>
             <div class="bd-black-label">
               <span class="bd-name">{{ takenOf(slot).name }}</span>
               <span class="bd-seat">{{ takenOf(slot).seat + 1 }}号</span>
@@ -182,6 +189,12 @@ export default {
     takenOf(slot) {
       return (this.session.blindDrawTaken || []).find(t => t.slot === slot) || {};
     },
+    /** 该槽位对应的真实角色对象（仅说书人本地持有 blindDrawRoles；玩家端为空） */
+    roleAtSlot(slot) {
+      const roles = this.session.blindDrawRoles || [];
+      const role = roles[slot];
+      return role && role.id ? role : null;
+    },
     isTaken(slot) {
       return (this.session.blindDrawTaken || []).some(t => t.slot === slot);
     },
@@ -290,6 +303,38 @@ ul.bd-tokens {
           font-size: clamp(8px, 0.9vw, 13px);
           opacity: 0.9;
         }
+      }
+    }
+    /* 说书人端：真实角色图标之上保留抽取者 名/N号（小标签放顶部，避免挡住角色图标/名字） */
+    .bd-taken-tag {
+      position: absolute;
+      top: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 96%;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 5px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.72);
+      color: #fff;
+      font-size: clamp(8px, 0.9vw, 12px);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+      pointer-events: none;
+      z-index: 2;
+      .bd-name {
+        font-weight: bold;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 70px;
+      }
+      .bd-seat {
+        opacity: 0.85;
+        flex: none;
       }
     }
   }
