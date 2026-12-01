@@ -46,13 +46,15 @@ const S = cfg => ({
  * 它们描述中文里怎么表达阵营、怎么表达增减，与具体是哪个角色无关。
  * ────────────────────────────────────────────────────────────── */
 
-/** 阵营的各种写法 */
-const TEAM_WORDS = [
-  ["townsfolk", /镇民|村民|好人/],
-  ["outsider", /外来者|外地人/],
-  ["minion", /爪牙|仆从/],
-  ["demon", /恶魔|魔王/]
+/** 统一的阵营词表：只保留真正在角色文本里出现过的写法 */
+const TEAM_ALIASES = [
+  ["townsfolk", /镇民|善良/],
+  ["outsider", /外来者/],
+  ["minion", /爪牙|邪恶/],
+  ["demon", /恶魔/]
 ];
+/** 配比文本里用到的四个“阵营名词”，由 TEAM_CN 单一来源生成 */
+const TEAM_NOUN_ALT = Object.values(TEAM_CN).join("|"); // 镇民|外来者|爪牙|恶魔
 
 const teamOf = cn => Object.keys(TEAM_CN).find(t => TEAM_CN[t] === cn);
 const toNum = s => parseInt(String(s).replace(/[＋]/g, "+").replace(/[−]/g, "-"), 10);
@@ -60,28 +62,35 @@ const toNum = s => parseInt(String(s).replace(/[＋]/g, "+").replace(/[−]/g, "
 /* ── 第一层：设置调整 ── */
 
 const BRACKET = /[[【（(]([^\]】）)]*)[\]】）)]/g;
-/** 数字在前：`+2 外来者`、`+0~1 外来者` */
-const NUM_BEFORE = /([+＋\-−]?\s*\d+)\s*(?:[~～至]\s*([+＋\-−]?\s*\d+))?\s*(?:个|名|位)?\s*(外来者|镇民|爪牙|恶魔)/g;
+/** 数字在前：`+2 外来者`、`+0~1 外来者`、`-1或+1外来者`、`+1/-1外来者`（区间连接符支持 ~ ～ 至 或 / 到） */
+const NUM_BEFORE = new RegExp(
+  `([+＋\\-−]?\\s*\\d+)\\s*(?:[~～至或/／到]\\s*([+＋\\-−]?\\s*\\d+))?\\s*(?:个|名|位)?\\s*(${TEAM_NOUN_ALT})`,
+  "g"
+);
 /** 阵营在前：`外来者 -3~+3`、`外来者 +2` */
-const TEAM_BEFORE = /(外来者|镇民|爪牙|恶魔)\s*(?:的?数量)?\s*([+＋\-−]?\s*\d+)\s*(?:[~～至]\s*([+＋\-−]?\s*\d+))?/g;
-const ANY_OUTSIDER = /任意数量\s*外来者?/;
+const TEAM_BEFORE = new RegExp(
+  `(${TEAM_NOUN_ALT})\\s*(?:的?数量)?\\s*([+＋\\-−]?\\s*\\d+)\\s*(?:[~～至或/／到]\\s*([+＋\\-−]?\\s*\\d+))?`,
+  "g"
+);
+/** “任意外来者”两种语序；正向写法必须带正负号才算配比（否则是“任意数量外来者”这类条件描述） */
+const ANY_OUTSIDER_FWD = /任意数量\s*外来者?/;
+const ANY_OUTSIDER_REV = /外来者(?:的)?数量\s*任意/;
+const HAS_SIGN = /[+＋\-−]/;
 /**
- * 「爪牙清零」必须是一个**动作句**：要么说书人指定谁是什么爪牙（卡扎力），
- * 要么明写移除 / 不在场。
+ * 「爪牙清零」必须是明确的动作句：要么说书人指定谁是什么爪牙（卡扎力），
+ * 要么明写「移除…爪牙」。
  *
- * 绝对不能只看「所有爪牙」四个字就清零 —— 落难少女的
+ * 不能只看「所有爪牙」几个字就清零 —— 落难少女的
  * 「所有爪牙都知道落难少女在场」只是知情，跟配比毫无关系。
  * 同理「任意爪牙可以公开猜测」里的「任意爪牙」也不是数量。
  */
 const CLEAR_MINION = [
   /由你决定谁是什么爪牙/,
-  /(?:移除|去掉|清除|撤掉|替换|换掉)(?:掉)?\s*(?:所有|全部)?\s*爪牙/,
-  /(?:所有|全部)\s*爪牙\s*(?:都|均)?\s*(?:被)?\s*(?:移除|离场|不在场|出局|变成|替换|改为|消失)/,
-  /没有(?:任何)?\s*爪牙/
+  /移除(?:掉)?\s*(?:所有|全部)?\s*爪牙/
 ];
 const clearMinionHit = text => CLEAR_MINION.some(re => re.test(text));
 /** 全文模式下必须出现的「增减」意味词 */
-const DELTA_VERB = /增加|额外|多出|减少|移除|少了|多了/;
+const DELTA_VERB = /增加|额外|减少/;
 /** 只有爪牙 / 恶魔的设置调整才会清空爪牙阵营 */
 const CAN_CLEAR_MINION = ["minion", "demon"];
 /** 这些词出现的「任意数量外来者」是在讲玩法选择，不是开局配比 */
@@ -103,6 +112,8 @@ const isSigned = s => /[+＋\-−]/.test(String(s || ""));
  * @returns {object|null}
  */
 function scanRange(text, loose) {
+  // 括号里若是「…在场」这类条件/说明句（且没有正负号），不是配比增减，直接跳过
+  if (!loose && /在场/.test(text) && !HAS_SIGN.test(text)) return null;
   const eff = S({});
   let hit = false;
   const put = (a, b, cn) => {
@@ -123,7 +134,8 @@ function scanRange(text, loose) {
     if (loose && !explicit && !contextHasVerb(text, m.index, m[0].length)) continue;
     put(toNum(m[2]), m[3] ? toNum(m[3]) : toNum(m[2]), m[1]);
   }
-  if (ANY_OUTSIDER.test(text) && (!loose || !ACTIVE_CHOICE.test(text))) {
+  const anyOutsider = ANY_OUTSIDER_REV.test(text) || (ANY_OUTSIDER_FWD.test(text) && HAS_SIGN.test(text));
+  if (anyOutsider && (!loose || !ACTIVE_CHOICE.test(text))) {
     eff.outsider = [-1, 3]; // 「任意数量」按左值取 -1
     hit = true;
   }
@@ -179,17 +191,14 @@ export function setupEffectOf(role) {
  * 这类给别人错觉的句子不会被命中。
  */
 const SELF_PERCEIVE = [
-  /你以为你(?:是|就是)\s*(?:一个|一名|一位|个|名|位)?\s*([^。．；;，,\n]{1,24})/g,
-  /你(?:并)?不(?:知道|记得|晓得)你(?:其实是|原本是|是)\s*(?:一个|一名|一位|个|名|位)?\s*([^。．；;，,\n]{1,24})/g,
-  /你(?:觉得|认为)你(?:是|就是)\s*(?:一个|一名|一位|个|名|位)?\s*([^。．；;，,\n]{1,24})/g,
-  /you (?:think|believe) you are (?:a |an )?([a-z ]{3,24})/gi
+  /你以为你(?:是|就是)\s*(?:一个|一名|个|名)?\s*([^。．；;，,\n]{1,24})/g,
+  /你(?:并)?不知道你是\s*(?:一个|一名|个|名)?\s*([^。．；;，,\n]{1,24})/g,
+  /你认为你(?:是|就是)\s*(?:一个|一名|个|名)?\s*([^。．；;，,\n]{1,24})/g
 ];
 
 /** 从「一个镇民角色」「一个善良角色」「一个恶魔」这样的短语里读出阵营 */
 function teamFromWords(seg) {
-  for (const [team, re] of TEAM_WORDS) if (re.test(seg)) return team;
-  if (/善良|好人|正义/.test(seg)) return "townsfolk"; // 提线木偶：以为自己是「善良角色」
-  if (/邪恶/.test(seg)) return "minion";
+  for (const [team, re] of TEAM_ALIASES) if (re.test(seg)) return team;
   return null;
 }
 
