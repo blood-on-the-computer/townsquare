@@ -824,9 +824,12 @@ export default {
       const sessionId = Number(input[0]).toString();
       const numPlayers = Math.min(input[1], 20);
       const sessionName = (input[2] || "").trim();
+      // 复选框“私密房间”：不勾选 => 公开(public=true)
+      const isPublicRoom = input.length > 3 ? !input[3] : false;
       if (sessionId) {
         this.$store.commit("session/clearVoteHistory", []);
         this.$store.commit("session/setSpectator", false);
+        this.$store.commit("session/setPublicRoom", isPublicRoom);
         this.$store.commit("session/setSessionId", sessionId);
         this.$store.commit("session/setSessionName", sessionName);
         this.$store.commit("players/clear");

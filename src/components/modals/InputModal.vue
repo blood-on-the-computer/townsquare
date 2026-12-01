@@ -15,6 +15,10 @@
             v-model="input[n-1]"
             >
         </div>
+        <label v-if="session.inputType === 'hostSession'" class="private-room">
+          <input type="checkbox" v-model="privateRoom" />
+          <span>私密房间</span>
+        </label>
         <div class="input-actions">
           <button type="button" @click="close">取消</button>
           <button type="submit" class="confirm">确认</button>
@@ -55,6 +59,7 @@ export default {
     return {
       input: [""],
       confirm: false,
+      privateRoom: true,
       warningMessage: "",
       windowWidth: window.innerWidth,
       windowHeight: window.innerHeight
@@ -76,6 +81,8 @@ export default {
     },
     'modals.input': function(isOpen) {
       if (isOpen) {
+        // 每次打开输入框都重置“私密房间”为默认勾选
+        this.privateRoom = true;
         if (this.session.inputModal === "input") {
           this.$nextTick(() => {
             this.$refs["input-1"][0].select();
@@ -148,14 +155,8 @@ export default {
           }
           break;
         case "joinSession": {
-            let sessionId = this.input[0];
-            if (sessionId.match(/^https?:\/\//i)) {
-              sessionId = sessionId.split("#").pop();
-            }
-            if (!this.lobby.rooms.includes(sessionId)) {
-              this.warningMessage = `房间"${sessionId}"不存在！`;
-              return;
-            }
+            // 私密房间不会出现在大厅列表里，所以不能再用 lobby.rooms 本地拦截；
+            // 房间是否存在交给服务端 allowJoin 判定（不存在会弹“房间不存在”）。
           }
           break;
         case "seatNum": {
@@ -188,7 +189,11 @@ export default {
       }
 
       if (this.session.inputResolver) {
-          this.session.inputResolver(this.input);
+          // hostSession 额外带上“是否私密房间”（第 4 项）
+          const payload = this.session.inputType === "hostSession"
+            ? [...this.input, this.privateRoom]
+            : this.input;
+          this.session.inputResolver(payload);
       }
 
       this.close()
@@ -284,6 +289,17 @@ export default {
 
 .input-box button[type="button"]:hover {
   background-color: darken(#e84b20, 10%);
+}
+
+.private-room {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  color: #fff;
+  font-size: 90%;
+  margin-top: -5px;
 }
 
 .warning {

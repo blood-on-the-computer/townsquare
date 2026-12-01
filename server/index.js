@@ -295,6 +295,11 @@ function roomVisible(room) {
   return !!(room && room.everHadHost);
 }
 
+/** 房间是否公开：只有明确上报 public:true 才在世界大厅展示 */
+function isPublicRoom(room) {
+  return !!(room && room.meta && room.meta.public === true);
+}
+
 /** 生成一个房间的大厅展示项（供 setRooms / addRoom 下发） */
 function roomLobbyItem(channel, room) {
   const m = room.meta || {};
@@ -314,6 +319,7 @@ function lobbySnapshot() {
   const list = [];
   rooms.forEach((room, channel) => {
     if (!roomVisible(room)) return;
+    if (!isPublicRoom(room)) return;
     list.push(roomLobbyItem(channel, room));
   });
   return list;
@@ -322,6 +328,7 @@ function lobbySnapshot() {
 function notifyLobbyAdd(channel) {
   const room = rooms.get(channel);
   if (!room) return;
+  if (!isPublicRoom(room)) return;
   const data = frame("addRoom", roomLobbyItem(channel, room));
   lobbyClients.forEach((c) => trySafeSend(c.ws, data));
 }
@@ -329,6 +336,10 @@ function notifyLobbyAdd(channel) {
 function notifyLobbyUpdate(channel) {
   const room = rooms.get(channel);
   if (!room || !roomVisible(room)) return;
+  if (!isPublicRoom(room)) {
+    notifyLobbyRemove(channel);
+    return;
+  }
   const data = frame("updateRoom", roomLobbyItem(channel, room));
   lobbyClients.forEach((c) => trySafeSend(c.ws, data));
 }
@@ -1043,6 +1054,8 @@ function routeRoomMessage(ws, command, params, feedback) {
         clean.editionLogo = params.editionLogo.slice(0, 512);
       }
       if (Number.isFinite(params.maxPlayers)) clean.maxPlayers = Math.max(0, Math.min(20, Math.floor(params.maxPlayers)));
+      // 公开房间开关（默认不公开；只有明确 public:true 才上大厅）
+      if (params.public === true || params.public === false) clean.public = params.public;
       room.meta = Object.assign({}, room.meta, clean);
       // 房间若已在大厅可见，广播更新；否则（首次）按新增处理
       if (room.everHadHost) notifyLobbyUpdate(meta.channel);

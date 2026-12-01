@@ -186,6 +186,12 @@ module.exports = store => {
     store.commit("session/setSpectator", spectator);
     store.commit("session/setSessionId", sessionId);
   }
+  {
+    const publicRoom = localStorage.getItem("isPublicRoom");
+    if (publicRoom !== null) {
+      store.commit("session/setPublicRoom", publicRoom === "true");
+    }
+  }
   if (localStorage.getItem("playerVotes")) {
     store.commit("session/setPlayerVotes", JSON.parse(localStorage.getItem("playerVotes")));
   }
@@ -406,6 +412,9 @@ module.exports = store => {
         } else {
           localStorage.removeItem("session");
         }
+        break;
+      case "session/setPublicRoom":
+        localStorage.setItem("isPublicRoom", String(!!state.session.isPublicRoom));
         break;
       case "session/setPlayerId":
         if (payload) {

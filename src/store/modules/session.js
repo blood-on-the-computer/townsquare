@@ -30,6 +30,7 @@ const state = () => ({
   playerName:"",
   playerAvatar: "default.webp",
   sessionName: "",
+  isPublicRoom: false, // 房间是否公开（仅 public=true 的房间会出现在世界大厅）
   claimedSeat: -1,
   nomination: false,
   playerVotes: 1,
@@ -125,6 +126,7 @@ const mutations = {
   setIsJoinAllowed: set("isJoinAllowed"),
   setIsHostAllowed: set("isHostAllowed"),
   setPlayerId: set("playerId"),
+  setPublicRoom: set("isPublicRoom"),
   setStId: set("stId"),
   setStSecret: set("stSecret"),
   setSpectator: set("isSpectator"),

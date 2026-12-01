@@ -876,7 +876,9 @@ class LiveSession {
       editionName: edition.name || "",
       // 剧本封面：自定义/剧本库导入的剧本在 _meta.logo 里带了封面图
       editionLogo: /^https?:\/\//i.test(edition.logo || "") ? edition.logo : "",
-      maxPlayers: players.length
+      maxPlayers: players.length,
+      // 公开房间：世界大厅只展示 public=true 的房间
+      public: !!session.isPublicRoom
     });
   }
 
