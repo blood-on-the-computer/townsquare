@@ -16,8 +16,8 @@
             >
         </div>
         <div class="input-actions">
-          <button type="submit" class="confirm">确认</button>
           <button type="button" @click="close">取消</button>
+          <button type="submit" class="confirm">确认</button>
       </div>
       </form>
     </div>
@@ -25,8 +25,8 @@
       <form class="input-box confirm-box" @submit.prevent="confirmYes" tabindex="-1">
         <label>{{ session.inputData.name[0] }}</label>
         <div class="input-actions">
-          <button type="submit" class="confirm" ref="confirmYes">确认</button>
           <button type="button" @click="close" class="cancel">取消</button>
+          <button type="submit" class="confirm" ref="confirmYes">确认</button>
         </div>
       </form>
     </div>
