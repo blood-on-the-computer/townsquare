@@ -579,35 +579,10 @@ function previewURLOf(entries, version, fileName) {
   return "";
 }
 
-// 跨域图片无法用 <a download> 直接保存：先走本站代理，失败再试直连，最后新窗口打开。
-async function saveRemoteImage(url, fileName) {
-  let blob = null;
-  try {
-    const res = await fetch("/api/fetch-image?url=" + encodeURIComponent(url));
-    if (res.ok) blob = await res.blob();
-  } catch (e) {
-    // 忽略，走直连兜底
-  }
-  if (!blob) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) blob = await res.blob();
-    } catch (e) {
-      // 被 CORS 挡，落到下面的兜底
-    }
-  }
-  if (!blob) {
-    window.open(url, "_blank", "noopener");
-    throw new Error("无法直接下载，已在新窗口打开图片，请右键另存为");
-  }
-  const objectURL = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = objectURL;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(objectURL), 10000);
+// 图床已无防盗链，改为浏览器直接加载/打开；7uuu 等图床不返回 CORS 头，
+// 浏览器无法用 JS 读取图片字节，所以“下载”改为新标签页打开原图、由用户右键另存。
+function openRemoteImageInNewTab(url) {
+  return window.open(url, "_blank", "noopener");
 }
 
 export default {
@@ -718,16 +693,24 @@ export default {
       }
       const ed = this.edition;
       const file = ed.libraryBack || ed.libraryFront;
-      const label = ed.libraryBack ? "角色表" : "封面";
+      // 在用户点击的同步上下文里先开新标签，避免 await 之后被浏览器弹窗拦截
+      let win = null;
+      try { win = window.open("about:blank", "_blank"); } catch (e) { /* 弹窗被拦截时忽略 */ }
       this.downloadingImage = true;
       this.downloadMsg = "";
       try {
         const entries = await loadImagePreviews();
         const url = previewURLOf(entries, ed.libraryVersion, file);
         if (!url) throw new Error("没有找到这张剧本图的在线地址");
-        await saveRemoteImage(url, `${(ed.name || "剧本").trim()}-${label}.webp`);
-        this.flashDownloadMsg("已开始下载");
+        if (win) {
+          try { win.opener = null; } catch (e) { /* 跨域窗口可能设置失败，忽略 */ }
+          win.location.href = url;
+        } else {
+          openRemoteImageInNewTab(url);
+        }
+        this.flashDownloadMsg("已在新标签页打开原图，请右键『图片另存为』");
       } catch (e) {
+        if (win && !win.closed) { try { win.close(); } catch (_) { /* 关闭失败忽略 */ } }
         this.flashDownloadMsg(e && e.message ? e.message : "下载失败");
       } finally {
         this.downloadingImage = false;

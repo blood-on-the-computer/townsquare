@@ -465,8 +465,8 @@ export default {
           ? "ancillary"
           : "missing-images";
         // 列表缩略图：照抄原站 —— 从预览清单里按 front → back → logo → 其它图片 取第一张可用的
-        // 原图库有防盗链，这里改用对方的压缩预览图（webp）；走本站代理再保险一层，
-        // 失败时 onLogoError 会退回直连地址。没有可用图时模板显示占位图标。
+        // 图床无防盗链，直接用直连预览图 URL（浏览器 <img> 跨域显示不需要 CORS）；
+        // 失败时 onLogoError 会退回占位图。没有可用图时模板显示占位图标。
         const previewEntries =
           (window.ScriptImagePreviews && window.ScriptImagePreviews.entries) || null;
         let logo = "";
@@ -483,7 +483,7 @@ export default {
               previewEntries[s[F_VERSION] + "/" + file];
             if (entry && entry.file) {
               logoDirect = PREVIEWS_BASE + entry.file;
-              logo = "/api/fetch-image?url=" + encodeURIComponent(logoDirect);
+              logo = logoDirect;
               break;
             }
           }
@@ -953,9 +953,7 @@ export default {
         type: "json",
         url: "",
         version: "",
-        logo: logoDirect
-          ? "/api/fetch-image?url=" + encodeURIComponent(logoDirect)
-          : "",
+        logo: logoDirect || "",
         logoDirect,
         health: "ready",
         front: false,
