@@ -6,6 +6,7 @@ import {
   copyPhase,
   pendingMessagesForPlayer,
   removePresetAt,
+  bellStateFor,
 } from "../../logic/quickWake";
 
 const STATUS_RANK = {
@@ -112,6 +113,9 @@ export default {
         isPendingForPlayer(message, playerId),
       ).length;
     },
+    // 说书人魔典座位铃铛：playerId -> red|yellow|green|grey|null
+    bellStateFor: (state) => (playerId) =>
+      bellStateFor(currentMessages(state), playerId),
   },
   mutations: {
     setConnected(state, connected) {
@@ -358,6 +362,44 @@ export default {
     },
     setForceReply(state, value) {
       state.forceReply = !!value;
+    },
+    // 标记某条消息的回复为“已查看”（说书人打开该玩家的快捷唤醒窗口看到回复）
+    markReplySeen(state, wakeId) {
+      updateMessage(state, wakeId, (message) => {
+        if (!message || !message.reply || message.replySeenAt) return message;
+        return { ...message, replySeenAt: Date.now() };
+      });
+    },
+    // 标记某玩家所有已回复消息为“已查看”
+    markRepliesSeenForTarget(state, targetPlayerId) {
+      if (!targetPlayerId) return;
+      let changed = false;
+      const next = currentMessages(state).map((message) => {
+        if (
+          message &&
+          message.targetPlayerId === targetPlayerId &&
+          message.reply &&
+          !message.replySeenAt
+        ) {
+          changed = true;
+          return { ...message, replySeenAt: Date.now() };
+        }
+        return message;
+      });
+      if (changed) setCurrentMessages(state, next);
+    },
+    // 新开一局：把当前所有快捷唤醒消息归档，使上一局的铃铛消失（历史仍保留）
+    clearBells(state) {
+      const messages = currentMessages(state);
+      if (!messages.length) return;
+      setCurrentMessages(
+        state,
+        messages.map((message) =>
+          message && !message.bellClearedAt
+            ? { ...message, bellClearedAt: Date.now() }
+            : message,
+        ),
+      );
     },
     resetSession(state) {
       state.context = { roomId: "", playerId: "" };

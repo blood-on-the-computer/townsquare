@@ -162,6 +162,29 @@ function pendingMessagesForPlayer(messages, playerId) {
     .map(({ message }) => message);
 }
 
+// 说书人魔典座位上的「快捷唤醒铃铛」状态：
+//   red    尚未回复（已送达但玩家还没回）
+//   yellow 玩家已回复，但说书人还没查看过这条回复
+//   green  玩家已回复，且说书人已查看
+//   grey   已发出但尚未送达（玩家还没收到）
+// 返回 null 表示该玩家没有需要展示的快捷唤醒消息。
+// bellClearedAt：新开一局时打的“已归档”标记，用于让上一局的铃铛消失。
+function bellStateFor(messages, playerId) {
+  if (!playerId || !Array.isArray(messages)) return null;
+  const mine = messages.filter(
+    (message) =>
+      message && message.targetPlayerId === playerId && !message.bellClearedAt,
+  );
+  if (!mine.length) return null;
+  if (mine.some((message) => !message.reply && !!message.deliveredAt)) {
+    return "red";
+  }
+  const replied = mine.filter((message) => !!message.reply);
+  if (replied.some((message) => !message.replySeenAt)) return "yellow";
+  if (replied.length) return "green";
+  return "grey";
+}
+
 function addPresetToList(presets, text) {
   const value = normalizeText(text, 500);
   const list = Array.isArray(presets) ? presets.slice() : [];
@@ -191,6 +214,7 @@ module.exports = {
   addUniqueMessage,
   isPendingForPlayer,
   pendingMessagesForPlayer,
+  bellStateFor,
   addPresetToList,
   removePresetAt,
 };

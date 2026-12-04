@@ -19,6 +19,17 @@
       <div class="seatNum">{{ players.indexOf(player) + 1 }}</div>
       <div class="newMessage" v-show="player.newMessages > 0">{{ player.newMessages }}</div>
 
+      <!-- 快捷唤醒铃铛：仅说书人可见。红=未回复 / 黄=已回复未查看 / 绿=已回复已查看 / 灰=未送达 -->
+      <div
+        v-if="wakeBellState"
+        class="wakeBell"
+        :class="'wake-' + wakeBellState"
+        :title="wakeBellTitle"
+        @click.stop="openDirectedWake(player)"
+      >
+        <font-awesome-icon icon="bell" prefix="fa" />
+      </div>
+
       <!-- 离线提示：玩家离线时显示灰色半透明遮罩 + 居中「离线」标签。
            纯展示，不绑任何点击（pointer-events:none），不影响点头像等操作。 -->
       <div v-if="isOffline" class="offline-mask" aria-hidden="true">
@@ -329,10 +340,25 @@ export default {
   },
   computed: {
     ...mapState("players", ["players"]),
-    ...mapState(["grimoire", "session", "roles"]),
+    ...mapState(["grimoire", "session", "roles", "quickWake"]),
     ...mapGetters({ nightOrder: "players/nightOrder" }),
     index: function() {
       return this.players.indexOf(this.player);
+    },
+    // 快捷唤醒铃铛状态（仅说书人）：red/yellow/green/grey，null 不显示
+    wakeBellState: function() {
+      if (this.session.isSpectator) return null;
+      const id = this.player && this.player.id;
+      if (!id || id === "host" || id === this.session.playerId) return null;
+      return this.$store.getters["quickWake/bellStateFor"](id);
+    },
+    wakeBellTitle: function() {
+      return {
+        red: "快捷唤醒：尚未回复",
+        yellow: "快捷唤醒：已回复（未查看）",
+        green: "快捷唤醒：已回复（已查看）",
+        grey: "快捷唤醒：未送达",
+      }[this.wakeBellState] || "快捷唤醒";
     },
     // 复盘视角下，本座位是否已被说书人点开揭示（所有端共享，来自 session.reviewRevealed）
     reviewRevealed: function() {
@@ -1409,10 +1435,37 @@ li.move:not(.from) .player .overlay svg.move {
   font-size: 80%;
 }
 
+// 快捷唤醒铃铛（说书人魔典座位左下角）
+.player .wakeBell {
+  position: absolute;
+  left: 2%;
+  bottom: 4%;
+  z-index: 7;
+  font-size: 1.55em;
+  line-height: 1;
+  cursor: pointer;
+  filter: drop-shadow(0 0 2px #000) drop-shadow(0 1px 2px #000);
+  transition: color 200ms ease, transform 200ms ease;
+  &:hover {
+    transform: scale(1.12);
+  }
+  &.wake-red {
+    color: #e74c3c;
+  }
+  &.wake-yellow {
+    color: #f1c40f;
+  }
+  &.wake-green {
+    color: #2ecc71;
+  }
+  &.wake-grey {
+    color: #9aa0a6;
+  }
+}
+
 // highlight animation
 @keyframes redToWhite {
-  from {
-    color: $demon;
+  from {    color: $demon;
   }
   to {
     color: white;

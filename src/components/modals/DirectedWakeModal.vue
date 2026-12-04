@@ -443,29 +443,39 @@ export default {
   },
   watch: {
     "modals.directedWake"(open) {
-      if (!open) {
-        this.$store.commit("session/setTyping", false);
-        this.fragments = [];
-        this.customOpen = false;
-        this.customText = "";
-        this.selector = "";
-        this.selectedPlayerIds = [];
-        this.selectedRoleIds = [];
-        this.phrase = null;
-        this.picked = {};
-        this.presetText = "";
-        this.deletingPresets = false;
+      if (open) {
+        // 打开窗口即视为“看到”该玩家已有的回复 → 黄铃转绿
+        this.$nextTick(this.markVisibleRepliesSeen);
+        return;
       }
+      this.$store.commit("session/setTyping", false);
+      this.fragments = [];
+      this.customOpen = false;
+      this.customText = "";
+      this.selector = "";
+      this.selectedPlayerIds = [];
+      this.selectedRoleIds = [];
+      this.phrase = null;
+      this.picked = {};
+      this.presetText = "";
+      this.deletingPresets = false;
     },
     history: {
       handler() {
-        this.$nextTick(this.scrollHistory);
+        this.$nextTick(() => {
+          this.scrollHistory();
+          // 窗口开着时收到回复，也算“看到” → 直接绿
+          this.markVisibleRepliesSeen();
+        });
       },
       deep: true,
     },
   },
   mounted() {
-    this.$nextTick(this.scrollHistory);
+    this.$nextTick(() => {
+      this.scrollHistory();
+      this.markVisibleRepliesSeen();
+    });
   },
   methods: {
     isSlot,
@@ -474,6 +484,18 @@ export default {
     close() {
       this.$store.commit("toggleModal", "directedWake");
       this.$store.commit("quickWake/closeTarget");
+    },
+    // 说书人正在看该玩家的快捷唤醒窗口时，把该玩家已回复的消息标记为“已查看”
+    markVisibleRepliesSeen() {
+      if (!this.modals.directedWake || !this.target) return;
+      const list =
+        this.$store.getters["quickWake/sentForTarget"](this.target.playerId) ||
+        [];
+      if (!list.some((message) => message.reply && !message.replySeenAt)) return;
+      this.$store.commit(
+        "quickWake/markRepliesSeenForTarget",
+        this.target.playerId,
+      );
     },
     scrollHistory() {
       if (this.$refs.history)

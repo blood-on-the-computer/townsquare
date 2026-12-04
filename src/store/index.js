@@ -450,6 +450,8 @@ export default new Vuex.Store({
       commit("session/nomination", {}); // 清空提名/票型/锁票/进行中
       commit("session/clearVoteHistory");
       commit("session/setDrawRoles", []);
+      // 新开一局：把上一局的快捷唤醒铃铛归档（历史保留，铃铛消失）
+      commit("quickWake/clearBells");
       commit("session/stopTimer");
       if (session.isReview) commit("session/setIsReview", false);
 
