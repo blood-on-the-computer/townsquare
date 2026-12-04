@@ -1152,7 +1152,7 @@ export default {
       }
       const roles = this.buildShuffledRoles();
       // 换了一批角色就是新的一局：统一走 newGame 复位（角色/生死/提示标记/夜序完成标记/投票/临时状态）
-      this.$store.dispatch("newGame", {
+      this.$store.dispatch("dealGrimoireRoles", {
         pickRole: player => {
           if (player.role.team === "traveler" || !roles.length) return player.role;
           return roles.pop();

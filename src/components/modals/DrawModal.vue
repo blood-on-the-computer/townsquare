@@ -181,7 +181,7 @@ export default {
       // 线下发牌也是新的一局：统一走 newGame 复位。
       // newGame 会跳过旅行者、按座位顺序调用 pickRole，这里依次把抽到的角色发下去。
       let i = 0;
-      this.$store.dispatch("newGame", {
+      this.$store.dispatch("dealGrimoireRoles", {
         pickRole: player => {
           const role = drawnRoles[i];
           i++;

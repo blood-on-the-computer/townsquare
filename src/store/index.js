@@ -422,6 +422,11 @@ export default new Vuex.Store({
       if (edition) commit("setEdition", edition);
       return dispatch("newGame");
     },
+    // 说书人魔典发牌：把抽到/分配到的角色写进说书人本地魔典（不向玩家分发）。
+    // 现在等于 newGame；以后“发牌完毕”若需要记录/提示/可选扇出等编排，都收敛到这里。
+    dealGrimoireRoles({ dispatch }, payload = {}) {
+      return dispatch("newGame", payload);
+    },
     /**
      * 新开一局：把「只属于当前这一局」的临时状态全部复位。
      * 适用场景：换剧本、随机分配角色、抽取角色（线下发牌）。

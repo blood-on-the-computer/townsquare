@@ -2260,7 +2260,7 @@ class LiveSession {
     //    再执行 newGame 发牌，玩家端只会收到 active:false 的关闭帧。
     this._store.commit("session/setBlindDrawActive", false);
     // 5) 走 newGame 统一复位并逐座位发牌
-    this._store.dispatch("newGame", {
+    this._store.dispatch("dealGrimoireRoles", {
       pickRole: (player, idx) => seatRole[idx] || player.role
     });
   }
