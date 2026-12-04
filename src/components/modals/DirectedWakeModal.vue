@@ -365,6 +365,7 @@ export default {
         name: live ? live.name : chosen.name,
         seat: live ? this.players.indexOf(live) + 1 : chosen.seat,
         connected: !!live,
+        returnTo: chosen.returnTo || null,
       };
     },
     targetOffline() {
@@ -482,8 +483,12 @@ export default {
     slotKey,
     slotType,
     close() {
+      const returnTo = this.target && this.target.returnTo;
       this.$store.commit("toggleModal", "directedWake");
       this.$store.commit("quickWake/closeTarget");
+      // 特殊窗口能力：DirectedWake 自带“关掉后回哪”；若以后多个窗口都要“返回来源”，
+      // 可把这套 returnTo 抽象成通用 modalMeta / 窗口属性。
+      if (returnTo) this.$store.commit("toggleModal", returnTo);
     },
     // 说书人正在看该玩家的快捷唤醒窗口时，把该玩家已回复的消息标记为“已查看”
     markVisibleRepliesSeen() {
@@ -582,8 +587,8 @@ export default {
         this.$store.commit("quickWake/enqueueMessage", message);
         this.fragments = [];
         this.$nextTick(this.scrollHistory);
-        // 从「夜间唤醒助手」打开时：发送完自动关掉本窗口，回到夜间助手（它一直留在底层）
-        if (this.modals.nightWake) {
+        // 该窗口若带 returnTo（从夜间助手打开），发送完自动关闭并回到来源
+        if (this.target && this.target.returnTo) {
           this.$nextTick(() => this.close());
         }
       } catch (error) {

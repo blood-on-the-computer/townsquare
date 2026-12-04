@@ -308,14 +308,15 @@ export default {
         }[this.wakeBellState(row)] || "快捷唤醒"
       );
     },
-    // 打开该行玩家的快捷唤醒窗口（不关闭夜间唤醒助手，它留在底层，发完消息关掉快捷唤醒即回到这里）
+    // 打开该行玩家的快捷唤醒窗口；带上 returnTo，关掉后回到夜间助手
     openWake(row) {
       const player = row && row.player;
       if (!player || !player.id || player.id === "host" || player.id === this.session.playerId) return;
       this.$store.commit("quickWake/openTarget", {
         playerId: player.id,
         name: player.name,
-        seat: row.seat
+        seat: row.seat,
+        returnTo: "nightWake"
       });
       this.$store.commit("toggleModal", "directedWake");
     },
