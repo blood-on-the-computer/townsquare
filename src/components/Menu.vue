@@ -1330,7 +1330,12 @@ export default {
       this.$store.commit("session/setBootlegger", content);
     },
     toggleNight() {
+      const wasNight = this.grimoire.isNight;
       this.$store.commit("toggleNight");
+      // 切换到白天：清除（归档）上一晚的快捷唤醒铃铛标记
+      if (wasNight && !this.grimoire.isNight) {
+        this.$store.commit("quickWake/clearBells");
+      }
       if (this.grimoire.isNight) {
         this.$store.commit("session/setMarkedPlayer", -1);
       }
