@@ -88,6 +88,15 @@
               {{ row.text || "该角色本夜无需唤醒，按能力自行判断。" }}
             </p>
           </div>
+          <button
+            v-if="!row.info && row.player && row.player.id"
+            class="nw-wake"
+            type="button"
+            title="打开该玩家的快捷唤醒"
+            @click.stop="openWake(row)"
+          >
+            <font-awesome-icon icon="bell" prefix="fa" />
+          </button>
           <div class="nw-check">
             <font-awesome-icon
               :icon="['fas', row.done ? 'check-square' : 'square']"
@@ -277,8 +286,18 @@ export default {
         value: cur
       });
     },
-    resetNight() {
-      // 玩家的进度：只清掉「本夜」的标记(doneKey 含具体夜次)
+    // 打开该行玩家的快捷唤醒窗口（不关闭夜间唤醒助手，它留在底层，发完消息关掉快捷唤醒即回到这里）
+    openWake(row) {
+      const player = row && row.player;
+      if (!player || !player.id || player.id === "host" || player.id === this.session.playerId) return;
+      this.$store.commit("quickWake/openTarget", {
+        playerId: player.id,
+        name: player.name,
+        seat: row.seat
+      });
+      this.$store.commit("toggleModal", "directedWake");
+    },
+    resetNight() {      // 玩家的进度：只清掉「本夜」的标记(doneKey 含具体夜次)
       this.players.forEach(player => {
         if (player.nightDone && player.nightDone[this.doneKey]) {
           const cur = Object.assign({}, player.nightDone);
@@ -558,6 +577,24 @@ export default {
   color: #6d7a86;
   .done & {
     color: #7fd39a;
+  }
+}
+
+.nw-wake {
+  flex: none;
+  align-self: center;
+  border: none;
+  background: none;
+  padding: 4px 6px;
+  margin-right: -2px;
+  font-size: 0.95em;
+  color: #e1c17b;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: color 150ms, background 150ms;
+  &:hover {
+    color: #ffce8a;
+    background: rgba(225, 193, 123, 0.15);
   }
 }
 </style>

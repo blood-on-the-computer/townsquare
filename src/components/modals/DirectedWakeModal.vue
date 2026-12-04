@@ -582,6 +582,10 @@ export default {
         this.$store.commit("quickWake/enqueueMessage", message);
         this.fragments = [];
         this.$nextTick(this.scrollHistory);
+        // 从「夜间唤醒助手」打开时：发送完自动关掉本窗口，回到夜间助手（它一直留在底层）
+        if (this.modals.nightWake) {
+          this.$nextTick(() => this.close());
+        }
       } catch (error) {
         this.$store.commit("quickWake/setNotice", error.message);
       }
