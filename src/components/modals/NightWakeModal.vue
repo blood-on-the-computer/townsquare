@@ -91,8 +91,9 @@
           <button
             v-if="!row.info && row.player && row.player.id"
             class="nw-wake"
+            :class="'wake-' + wakeBellState(row)"
             type="button"
-            title="打开该玩家的快捷唤醒"
+            :title="wakeBellTitle(row)"
             @click.stop="openWake(row)"
           >
             <font-awesome-icon icon="bell" prefix="fa" />
@@ -285,6 +286,23 @@ export default {
         property: "nightDone",
         value: cur
       });
+    },
+    // 铃铛颜色与魔典座位铃铛保持一致：红/黄/绿/灰；没有发过消息时是白色「待使用」
+    wakeBellState(row) {
+      const id = row && row.player && row.player.id;
+      if (!id) return "idle";
+      return this.$store.getters["quickWake/bellStateFor"](id) || "idle";
+    },
+    wakeBellTitle(row) {
+      return (
+        {
+          red: "快捷唤醒：尚未回复",
+          yellow: "快捷唤醒：已回复（未查看）",
+          green: "快捷唤醒：已回复（已查看）",
+          grey: "快捷唤醒：未送达",
+          idle: "快捷唤醒：待使用（尚未发送）",
+        }[this.wakeBellState(row)] || "快捷唤醒"
+      );
     },
     // 打开该行玩家的快捷唤醒窗口（不关闭夜间唤醒助手，它留在底层，发完消息关掉快捷唤醒即回到这里）
     openWake(row) {
@@ -588,13 +606,27 @@ export default {
   padding: 4px 6px;
   margin-right: -2px;
   font-size: 0.95em;
-  color: #e1c17b;
+  color: #ffffff;
   cursor: pointer;
   border-radius: 6px;
   transition: color 150ms, background 150ms;
   &:hover {
-    color: #ffce8a;
     background: rgba(225, 193, 123, 0.15);
+  }
+  &.wake-red {
+    color: #e74c3c;
+  }
+  &.wake-yellow {
+    color: #f1c40f;
+  }
+  &.wake-green {
+    color: #2ecc71;
+  }
+  &.wake-grey {
+    color: #9aa0a6;
+  }
+  &.wake-idle {
+    color: #ffffff;
   }
 }
 </style>
