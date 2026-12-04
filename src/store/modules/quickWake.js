@@ -78,6 +78,8 @@ export default {
     messagesByKey: {},
     outbox: [],
     activeTarget: null,
+    // 快捷唤醒短语窗口的“返回来源”（特殊窗口能力；null 表示关闭后不返回）
+    quickReturnTo: null,
     forceReply: false,
     storageError: "",
     notice: "",
@@ -210,6 +212,9 @@ export default {
     },
     closeTarget(state) {
       state.activeTarget = null;
+    },
+    setQuickReturnTo(state, val) {
+      state.quickReturnTo = val || null;
     },
     enqueueMessage(state, message) {
       if (!message || !message.id) return;
@@ -405,6 +410,7 @@ export default {
       state.context = { roomId: "", playerId: "" };
       state.outbox = [];
       state.activeTarget = null;
+      state.quickReturnTo = null;
       state.forceReply = false;
       state.notice = "";
       state.incomingSequence = 1;

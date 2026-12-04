@@ -113,7 +113,7 @@
               夜间唤醒助手
               <em><font-awesome-icon icon="cloud-moon" /></em>
             </li>
-            <li @click="toggleModal('quick')" v-if="!session.isSpectator">
+            <li @click="openQuickPhrase" v-if="!session.isSpectator">
               快捷唤醒短语
               <em><font-awesome-icon icon="comment-dots" /></em>
             </li>
@@ -1332,6 +1332,11 @@ export default {
     toggleNight() {
       // 计数推进（夜晚/白天）与切白天/切夜晚的副作用统一由 store/phaseEffects.js 处理
       this.$store.commit("toggleNight");
+    },
+    // 菜单直接打开快捷唤醒短语：不带 returnTo，关闭后不返回任何窗口
+    openQuickPhrase() {
+      this.$store.commit("quickWake/setQuickReturnTo", null);
+      this.$store.commit("toggleModal", "quick");
     },
     async toggleIsReview() {
       if (this.session.isSpectator) return;

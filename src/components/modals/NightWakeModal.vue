@@ -29,6 +29,14 @@
               : "其他夜顺序 · 从上往下唤醒" }}
             <span class="nw-dot">·</span>
             {{ doneCount }} / {{ rows.length }} 已处理
+            <button
+              class="nw-quick"
+              type="button"
+              title="快捷唤醒短语"
+              @click.stop="openQuickPhrase"
+            >
+              <font-awesome-icon icon="comment-dots" />
+            </button>
           </p>
         </div>
       </header>
@@ -308,6 +316,11 @@ export default {
         }[this.wakeBellState(row)] || "快捷唤醒"
       );
     },
+    // 从夜间助手打开「快捷唤醒短语」，带 returnTo，关闭后回到助手
+    openQuickPhrase() {
+      this.$store.commit("quickWake/setQuickReturnTo", "nightWake");
+      this.$store.commit("toggleModal", "quick");
+    },
     // 打开该行玩家的快捷唤醒窗口；带上 returnTo，关掉后回到夜间助手
     openWake(row) {
       const player = row && row.player;
@@ -421,6 +434,21 @@ export default {
   .nw-dot {
     margin: 0 6px;
     opacity: 0.5;
+  }
+}
+
+.nw-quick {
+  margin-left: 8px;
+  border: none;
+  background: none;
+  padding: 0 4px;
+  color: #9fb7d8;
+  cursor: pointer;
+  font-size: 0.95em;
+  vertical-align: middle;
+  transition: color 150ms;
+  &:hover {
+    color: #ffce8a;
   }
 }
 

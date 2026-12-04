@@ -286,7 +286,7 @@ export default {
     };
   },
   computed: {
-    ...mapState(["modals", "roles", "session"]),
+    ...mapState(["modals", "roles", "session", "quickWake"]),
     ...mapState("players", ["players"]),
     /** 当前短语（internal），无则显示列表 */
     phrase() {
@@ -378,6 +378,7 @@ export default {
         this.search = "";
         this.team = "all";
         this.hideUsed = false;
+        this.$store.commit("quickWake/setQuickReturnTo", null);
       }
     }
   },
@@ -402,9 +403,14 @@ export default {
       this.active = item.firstSlot || this.firstEmpty();
     },
     close() {
+      const returnTo = this.quickWake.quickReturnTo;
       this.current = null;
       this.showing = false;
       this.$store.commit("toggleModal", "quick");
+      this.$store.commit("quickWake/setQuickReturnTo", null);
+      // 特殊窗口能力：快捷唤醒短语自带“关掉后回哪”；若以后多个窗口都要“返回来源”，
+      // 可把这套 returnTo 抽象成通用 modalMeta / 窗口属性。
+      if (returnTo) this.$store.commit("toggleModal", returnTo);
     },
     isOptional(seg) {
       const def = slotDef(this.phrase, slotKey(seg));
