@@ -86,7 +86,7 @@
               </template>
             </div>
             <p class="nw-text">
-              {{ row.text || "该角色本夜无需唤醒，按能力自行判断。" }}
+              {{ row.text || (row.role && row.role.ability) || "该角色本夜无需唤醒，按能力自行判断。" }}
             </p>
           </div>
           <button
