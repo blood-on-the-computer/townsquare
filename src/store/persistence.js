@@ -1,8 +1,9 @@
-const { createSessionStorage } = require("./safeStorage");
+const { createScopedSessionStorage } = require("./safeStorage");
 
 module.exports = store => {
   if (window.location.pathname != "/") return;
-  const localStorage = createSessionStorage(() => window.localStorage, () => {
+  // 四层分桶（user/room/script/game）存储适配器；对上层暴露与 localStorage 相同的接口
+  const localStorage = createScopedSessionStorage(() => window.localStorage, () => {
     if (!store.state.quickWake.storageError) {
       store.commit("quickWake/setStorageError", "浏览器存储不可用，本次会话仍可继续使用快捷唤醒。");
     }
@@ -79,6 +80,16 @@ module.exports = store => {
       store.commit("setDay", parseInt(savedDay, 10));
     } else if (savedNight !== null) {
       store.commit("setDefaultNight");
+    }
+  }
+  // 阶段（白天/黑夜）：刷新后必须恢复，否则默认 false 会“直接进入白天”
+  {
+    const savedIsNight = localStorage.getItem("isNight");
+    if (savedIsNight !== null) {
+      const isNight = savedIsNight === "1" || savedIsNight === "true";
+      if (isNight !== !!store.state.grimoire.isNight) {
+        store.commit("toggleNight", isNight);
+      }
     }
   }
   if (localStorage.getItem("isGrimoire")) {
@@ -340,6 +351,9 @@ module.exports = store => {
       case "setNight":
       case "incrementNight":
         localStorage.setItem("night", String(state.grimoire.night));
+        break;
+      case "toggleNight":
+        localStorage.setItem("isNight", state.grimoire.isNight ? "1" : "0");
         break;
       case "setDefaultNight":
         localStorage.setItem("night", String(state.grimoire.night));
