@@ -11,7 +11,8 @@
             <font-awesome-icon icon="minus" />
           </button>
           <span class="nw-phase-label" :class="{ day: !isNight }">
-            第 {{ night }} 夜
+            <template v-if="isNight">第 {{ night }} 夜</template>
+            <template v-else>第 {{ day }} 个白天</template>
           </span>
           <button class="nw-step" @click="changeNight(1)" title="下一夜">
             <font-awesome-icon icon="plus" />
@@ -129,9 +130,12 @@ export default {
     };
   },
   computed: {
-    // 夜次存在 store.grimoire.night，随 localStorage 持久化；新开一局会回默认第 1 夜
+    // 夜晚计数存 store.grimoire.night（0 = 尚未进入第一个夜晚），白天计数存 grimoire.day
     night() {
       return this.grimoire.night;
+    },
+    day() {
+      return this.grimoire.day;
     },
     isFirst() {
       return this.night <= 1;
@@ -262,7 +266,7 @@ export default {
     },
     changeNight(delta) {
       const next = this.night + delta;
-      if (next < 1) return;
+      if (next < 0) return;
       this.$store.commit("setNight", next);
     },
     toggle(row) {

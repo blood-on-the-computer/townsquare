@@ -67,8 +67,19 @@ module.exports = store => {
   if (localStorage.getItem("audioThreshold")) {
     store.commit("setAudioThreshold", localStorage.getItem("audioThreshold"));
   }
-  if (localStorage.getItem("night")) {
-    store.commit("setNight", parseInt(localStorage.getItem("night"), 10));
+  {
+    // 夜晚/白天计数。旧版本只有 night（单个计数），没有 day：
+    // 迁移时直接按新语义归零（0 夜、第0个白天），避免“第1夜”被当成已进入夜晚。
+    const savedNight = localStorage.getItem("night");
+    const savedDay = localStorage.getItem("day");
+    if (savedDay !== null) {
+      if (savedNight !== null) {
+        store.commit("setNight", parseInt(savedNight, 10));
+      }
+      store.commit("setDay", parseInt(savedDay, 10));
+    } else if (savedNight !== null) {
+      store.commit("setDefaultNight");
+    }
   }
   if (localStorage.getItem("isGrimoire")) {
     store.commit("toggleGrimoire", false);
@@ -327,8 +338,16 @@ module.exports = store => {
         localStorage.setItem("audioThreshold", payload);
         break;
       case "setNight":
+      case "incrementNight":
+        localStorage.setItem("night", String(state.grimoire.night));
+        break;
       case "setDefaultNight":
         localStorage.setItem("night", String(state.grimoire.night));
+        localStorage.setItem("day", String(state.grimoire.day));
+        break;
+      case "setDay":
+      case "incrementDay":
+        localStorage.setItem("day", String(state.grimoire.day));
         break;
       case "setSelectedEditions":
         localStorage.setItem("selectedEditions", JSON.stringify(payload));

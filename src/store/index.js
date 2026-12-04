@@ -2,6 +2,7 @@ import Vue from "vue";
 import Vuex from "vuex";
 import persistence from "./persistence";
 import quickWakePersistence from "./quickWakePersistence";
+import phaseEffects from "./phaseEffects";
 import socket from "./socket";
 import players from "./modules/players";
 import session from "./modules/session";
@@ -133,8 +134,10 @@ export default new Vuex.Store({
       zoom: 0,
       background: "",
       audioThreshold: 150,
-      // 夜间唤醒助手：当前第几夜（1 = 首夜）。持久化到 localStorage，刷新不丢。
-      night: 1
+      // 夜间唤醒助手：夜晚计数（0 = 尚未进入第一个夜晚）与白天计数（0 = 第0个白天）。
+      // 均持久化到 localStorage，刷新不丢；天数可由两者推算（正常流程等于夜晚数）。
+      night: 0,
+      day: 0
     },
     modals: {
       version: false,
@@ -185,6 +188,8 @@ export default new Vuex.Store({
      * 全部剧本的 id -> { id, name } 映射，供大厅展示房间剧本名。
      */
     editionsList: () => Array.from(editionJSONbyId.values()).map(e => ({ id: e.id, name: e.name })),
+    // 天数：第一个夜晚/第一个白天算第 1 天，第二个夜晚起算第 2 天（取夜晚/白天计数的较大值）
+    days: ({ grimoire }) => Math.max(grimoire.night, grimoire.day),
     /**
      * Return all custom roles, with default values and non-essential data stripped.
      * Role object keys will be replaced with a numerical index to conserve bandwidth.
@@ -241,14 +246,25 @@ export default new Vuex.Store({
     toggleNightOrder: toggle("isNightOrder"),
     toggleStatic: toggle("isStatic"),
     toggleNight: toggle("isNight"),
-    // 夜间唤醒助手的夜次：只接受 >=1 的整数
+    // 夜间唤醒助手：夜晚计数 / 白天计数（0 起）
     setNight({ grimoire }, val) {
       const n = parseInt(val, 10);
-      if (Number.isFinite(n) && n >= 1) grimoire.night = n;
+      if (Number.isFinite(n) && n >= 0) grimoire.night = n;
     },
-    // 新开一局：夜次回默认第 1 夜
+    setDay({ grimoire }, val) {
+      const n = parseInt(val, 10);
+      if (Number.isFinite(n) && n >= 0) grimoire.day = n;
+    },
+    incrementNight({ grimoire }) {
+      grimoire.night += 1;
+    },
+    incrementDay({ grimoire }) {
+      grimoire.day += 1;
+    },
+    // 新开一局：夜晚/白天计数都回到 0（0 夜、第0个白天）
     setDefaultNight({ grimoire }) {
-      grimoire.night = 1;
+      grimoire.night = 0;
+      grimoire.day = 0;
     },
     toggleGrimoire: toggle("isPublic"),
     toggleImageOptIn: toggle("isImageOptIn"),
@@ -410,7 +426,7 @@ export default new Vuex.Store({
      *    夜间唤醒助手的完成标记(nightDone)、本座位投票(votes)
      *  - 本局临时存储：投票(nomination/votes/lockedVote/isVoteInProgress)、
      *    投票历史(voteHistory/voteSelected)、抽牌队列(drawRoles)、复盘状态(isReview)
-     *  - 夜次(grimoire.night)回到第 1 夜
+     *  - 夜晚/白天计数(grimoire.night / grimoire.day)回到 0（0 夜、第0个白天）
      *
      * @param {Object} payload
      * @param {Map}    payload.roleMap 当前剧本的角色 Map（store.state.roles），用于还原认知覆盖标记。
@@ -498,5 +514,5 @@ export default new Vuex.Store({
       }
     }
   },
-  plugins: [persistence, quickWakePersistence, socket]
+  plugins: [persistence, quickWakePersistence, phaseEffects, socket]
 });
