@@ -264,8 +264,8 @@ export default {
         }
       }
       this.$store.commit("setCustomRoles", roles);
-      this.$store.commit(
-        "setEdition",
+      this.$store.dispatch(
+        "changeEdition",
         Object.assign({}, meta, { id: "custom" })
       );
       // check for fabled and set those too, if present
@@ -279,8 +279,7 @@ export default {
         this.$store.commit("players/setFabled", { fabled });
       }
       this.isCustom = false;
-      // 换剧本 = 新开一局：清掉上一局的角色/生死/标记/夜序完成态/投票等临时数据
-      this.$store.dispatch("newGame");
+      // changeEdition 内部已包含 newGame，这里不再单独 dispatch
     },
     parseStates(roles) {
       if (!roles || !roles.length) return;
@@ -326,11 +325,10 @@ export default {
     },
     setHomeEdition(edition) {
       if (["tb", "bmr", "snv", "luf", "all", "custom_ankot"].includes(edition.id)) this.$store.commit("setStates", []);
-      this.setEdition(edition, this.selectedEditions);
-      // 换剧本 = 新开一局：清掉上一局的角色/生死/标记/夜序完成态/投票等临时数据
-      this.$store.dispatch("newGame");
+      // 换剧本 = 应用剧本 + 新开一局（changeEdition 内部完成）
+      this.$store.dispatch("changeEdition", edition);
     },
-    ...mapMutations(["toggleModal", "setEdition"])
+    ...mapMutations(["toggleModal"])
   }
 };
 </script>

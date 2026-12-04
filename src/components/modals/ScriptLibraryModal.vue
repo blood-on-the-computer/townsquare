@@ -1155,8 +1155,8 @@ export default {
             libraryBack: item.backFile || ""
           }
         : {};
-      this.$store.commit(
-        "setEdition",
+      this.$store.dispatch(
+        "changeEdition",
         Object.assign({}, meta, libraryMeta, { id: "custom" })
       );
       if (roles.some(role => this.$store.state.fabled.has(role.id || role))) {
@@ -1208,8 +1208,7 @@ export default {
       } else {
         this.$store.commit("setOtherNight", []);
       }
-      // 换剧本 = 新开一局
-      this.$store.dispatch("newGame");
+      // changeEdition 内部已包含 newGame，这里不再单独 dispatch
     }
   }
 };

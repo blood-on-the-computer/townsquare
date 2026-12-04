@@ -417,6 +417,11 @@ export default new Vuex.Store({
     }
   },
   actions: {
+    // 「换剧本」高层动作：应用剧本 + 新开一局（供换剧本入口统一调用）
+    changeEdition({ commit, dispatch }, edition) {
+      if (edition) commit("setEdition", edition);
+      return dispatch("newGame");
+    },
     /**
      * 新开一局：把「只属于当前这一局」的临时状态全部复位。
      * 适用场景：换剧本、随机分配角色、抽取角色（线下发牌）。
