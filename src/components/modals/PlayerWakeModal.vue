@@ -1,12 +1,15 @@
 <template>
   <Modal
     v-if="modals.playerWake"
+    class="pw-modal"
     name="player-wake"
     :dismissible="!pending.length"
     @close="close"
   >
     <div class="pw-panel">
-      <h3 v-if="!currentMessage">快捷唤醒记录</h3>
+      <h3 id="modalTitle" class="pw-title">
+        {{ currentMessage ? "快捷回复" : "快捷唤醒记录" }}
+      </h3>
       <p class="pw-error" v-if="!quickWake.connected">
         连接已断开；未确认的回复会在重连后沿用原 ID 重试。
       </p>
@@ -16,7 +19,6 @@
       <p class="pw-error" v-if="quickWake.storageError">
         {{ quickWake.storageError }}
       </p>
-      <WakeHistory :messages="history" />
       <template v-if="currentMessage">
         <header class="pw-head">
           <div>
@@ -34,122 +36,153 @@
           <p>{{ currentMessage.content }}</p>
         </div>
 
-        <div class="pw-reply-preview">
-          <span>你的回复</span>
-          <div v-if="replyFragments.length">
-            <button
-              v-for="(fragment, index) in replyFragments"
-              :key="fragment.id"
-              @click="replyFragments.splice(index, 1)"
-            >
-              {{ fragment.text }} <b>×</b>
-            </button>
-          </div>
-          <em v-else>请选择下方一种回复</em>
-        </div>
-
-        <div class="pw-main-actions" v-if="stage === 'main'">
-          <button
-            v-for="word in quickReplies"
-            :key="word"
-            :class="{
-              selected:
-                replyFragments.length === 1 && replyFragments[0].text === word,
-            }"
-            @click="setSimpleReply(word)"
+        <div class="pw-toolbar">
+          <b>回复草稿</b
+          ><button
+            type="button"
+            :disabled="!replyFragments.length || isSending"
+            @click="resetDraft"
           >
-            {{ word }}
+            清空</button
+          ><button
+            type="button"
+            class="pw-send"
+            :disabled="!replyPreview || isSending"
+            @click="submitReply"
+          >
+            {{ isSending ? "发送中" : "发送" }}
           </button>
-          <button @click="openSelector('players')">玩家</button>
-          <button @click="openSelector('roles')">角色</button>
-          <button @click="stage = 'custom'">自定义</button>
         </div>
+        <fieldset class="pw-editor" :disabled="isSending" aria-label="回复选项">
+          <div class="pw-reply-preview">
+            <div v-if="replyFragments.length">
+              <button
+                v-for="(fragment, index) in replyFragments"
+                :key="fragment.id"
+                @click="replyFragments.splice(index, 1)"
+              >
+                {{ fragment.text }} <b>×</b>
+              </button>
+            </div>
+            <em v-else>点击常用回复，或从「添加」中选用内容。</em>
+          </div>
 
-        <div class="pw-picker" v-if="stage === 'players'">
-          <div class="pw-picker-head">
-            <b>按顺序选择玩家</b>
-            <span>已选 {{ selectedPlayerIds.length }} 项</span>
+          <div class="pw-main-actions">
+            <span>常用</span>
+            <div>
+              <button
+                type="button"
+                v-for="word in quickReplies"
+                :key="word"
+                @click="addReply(word)"
+              >
+                {{ word }}
+              </button>
+            </div>
           </div>
-          <div class="pw-choice-list">
-            <button
-              v-for="player in selectablePlayers"
-              :key="player.id"
-              :class="{ selected: selectedPlayerIds.includes(player.id) }"
-              @click="toggleSelection(selectedPlayerIds, player.id)"
-            >
-              {{ player.seat }}. {{ player.name }}
-              <span v-if="selectedPlayerIds.includes(player.id)">
-                {{ selectedPlayerIds.indexOf(player.id) + 1 }}
-              </span>
-            </button>
+          <div class="pw-main-actions">
+            <span>添加</span>
+            <div>
+              <button
+                type="button"
+                v-for="item in pickers"
+                :key="item.id"
+                :aria-expanded="stage === item.id"
+                @click="openSelector(item.id)"
+              >
+                {{ item.label }}
+              </button>
+            </div>
           </div>
-          <div class="pw-picker-actions">
-            <button class="ghost" @click="stage = 'main'">返回</button>
-            <button @click="confirmMulti('players')">完成</button>
-          </div>
-        </div>
+          <WakePresetMenu
+            v-if="stage === 'preset'"
+            class="pw-picker"
+            @select="addReply"
+          />
 
-        <div class="pw-picker" v-if="stage === 'roles'">
-          <div class="pw-picker-head">
-            <b>按顺序选择角色</b>
-            <span>只显示当前剧本角色</span>
+          <div class="pw-picker" v-if="stage === 'players'">
+            <div class="pw-picker-head">
+              <b>按顺序选择玩家</b>
+              <span>已选 {{ selectedPlayerIds.length }} 项</span>
+            </div>
+            <div class="pw-choice-list">
+              <button
+                v-for="player in selectablePlayers"
+                :key="player.id"
+                :class="{ selected: selectedPlayerIds.includes(player.id) }"
+                @click="toggleSelection(selectedPlayerIds, player.id)"
+              >
+                {{ player.seat }}. {{ player.name }}
+                <span v-if="selectedPlayerIds.includes(player.id)">
+                  {{ selectedPlayerIds.indexOf(player.id) + 1 }}
+                </span>
+              </button>
+            </div>
+            <div class="pw-picker-actions">
+              <button class="ghost" @click="stage = 'main'">返回</button>
+              <button @click="confirmMulti('players')">完成</button>
+            </div>
           </div>
-          <div class="pw-choice-list roles">
-            <button
-              v-for="role in selectableRoles"
-              :key="role.id"
-              :class="{ selected: selectedRoleIds.includes(role.id) }"
-              @click="toggleSelection(selectedRoleIds, role.id)"
-            >
-              {{ role.name }}
-              <span v-if="selectedRoleIds.includes(role.id)">
-                {{ selectedRoleIds.indexOf(role.id) + 1 }}
-              </span>
-            </button>
-          </div>
-          <div class="pw-picker-actions">
-            <button class="ghost" @click="stage = 'main'">返回</button>
-            <button @click="confirmMulti('roles')">完成</button>
-          </div>
-        </div>
 
-        <form
-          class="pw-custom"
-          v-if="stage === 'custom'"
-          @submit.prevent="confirmCustom"
-        >
-          <textarea
-            v-model="customText"
-            maxlength="1000"
-            rows="3"
-            placeholder="输入回复内容"
-            ref="customInput"
-            @focus="$store.commit('session/setTyping', true)"
-            @blur="$store.commit('session/setTyping', false)"
-          ></textarea>
-          <div class="pw-picker-actions">
-            <button type="button" class="ghost" @click="stage = 'main'">
-              返回
-            </button>
-            <button type="submit" :disabled="!customText.trim()">完成</button>
+          <div class="pw-picker" v-if="stage === 'roles'">
+            <div class="pw-picker-head">
+              <b>按顺序选择角色</b>
+              <span>只显示当前剧本角色</span>
+            </div>
+            <div class="pw-choice-list roles">
+              <button
+                v-for="role in selectableRoles"
+                :key="role.id"
+                :class="{ selected: selectedRoleIds.includes(role.id) }"
+                @click="toggleSelection(selectedRoleIds, role.id)"
+              >
+                {{ role.name }}
+                <span v-if="selectedRoleIds.includes(role.id)">
+                  {{ selectedRoleIds.indexOf(role.id) + 1 }}
+                </span>
+              </button>
+            </div>
+            <div class="pw-picker-actions">
+              <button class="ghost" @click="stage = 'main'">返回</button>
+              <button @click="confirmMulti('roles')">完成</button>
+            </div>
           </div>
-        </form>
 
+          <form
+            class="pw-custom"
+            v-if="stage === 'custom'"
+            @submit.prevent="confirmCustom"
+          >
+            <textarea
+              v-model="customText"
+              maxlength="1000"
+              rows="3"
+              placeholder="输入回复内容"
+              ref="customInput"
+              @focus="$store.commit('session/setTyping', true)"
+              @blur="$store.commit('session/setTyping', false)"
+            ></textarea>
+            <div class="pw-picker-actions">
+              <button type="button" class="ghost" @click="stage = 'main'">
+                返回
+              </button>
+              <button type="submit" :disabled="!customText.trim()">完成</button>
+            </div>
+          </form>
+        </fieldset>
         <p class="pw-error" v-if="quickWake.notice">{{ quickWake.notice }}</p>
-        <p class="pw-error" v-if="quickWake.storageError">
-          {{ quickWake.storageError }}
-        </p>
         <p class="pw-error" v-if="session.isReconnecting">
           网络正在重连，回复会在恢复连接后使用原消息 ID 重试。
         </p>
-        <div class="pw-submit">
-          <span v-if="isSending">正在向说书人发送回复…</span>
-          <span v-else>回复发送成功前不能关闭这条消息。</span>
-          <button :disabled="!replyPreview || isSending" @click="submitReply">
-            {{ isSending ? "发送中" : "确认发送回复" }}
-          </button>
-        </div>
+        <p class="pw-note">
+          {{
+            isSending
+              ? "正在向说书人发送回复…"
+              : "回复发送成功前不能关闭这条消息。"
+          }}
+        </p>
       </template>
+      <WakeHistory :messages="history" />
     </div>
   </Modal>
 </template>
@@ -158,6 +191,7 @@
 import { mapState } from "vuex";
 import Modal from "./Modal";
 import WakeHistory from "./WakeHistory";
+import WakePresetMenu from "./WakePresetMenu";
 import {
   composeText,
   createWakeReply,
@@ -170,7 +204,7 @@ const ROLE_TEAMS = ["townsfolk", "outsider", "minion", "demon", "traveler"];
 
 export default {
   name: "PlayerWakeModal",
-  components: { Modal, WakeHistory },
+  components: { Modal, WakeHistory, WakePresetMenu },
   data() {
     return {
       stage: "main",
@@ -179,6 +213,12 @@ export default {
       selectedRoleIds: [],
       customText: "",
       quickReplies: ["了解", "是", "否"],
+      pickers: [
+        { id: "players", label: "玩家" },
+        { id: "roles", label: "角色" },
+        { id: "custom", label: "自定义" },
+        { id: "preset", label: "预设" },
+      ],
     };
   },
   computed: {
@@ -280,12 +320,12 @@ export default {
       this.customText = "";
       this.$store.commit("session/setTyping", false);
     },
-    setSimpleReply(word) {
-      this.replyFragments = [{ id: makeId("reply-fragment"), text: word }];
-      this.stage = "main";
+    addReply(word) {
+      if (!word || this.isSending) return;
+      this.replyFragments.push({ id: makeId("reply-fragment"), text: word });
     },
     openSelector(type) {
-      this.stage = type;
+      this.stage = this.stage === type ? "main" : type;
       this.selectedPlayerIds = [];
       this.selectedRoleIds = [];
     },
@@ -312,13 +352,13 @@ export default {
             fragments.push({ id: makeId("reply-fragment"), text: role.name });
         });
       }
-      if (fragments.length) this.replyFragments = fragments;
+      this.replyFragments.push(...fragments);
       this.stage = "main";
     },
     confirmCustom() {
       const text = normalizeText(this.customText, 1000);
       if (!text) return;
-      this.replyFragments = [{ id: makeId("reply-fragment"), text }];
+      this.addReply(text);
       this.customText = "";
       this.stage = "main";
       this.$store.commit("session/setTyping", false);
@@ -346,255 +386,196 @@ export default {
 </script>
 
 <style scoped lang="scss">
-@import "../../vars.scss";
-
-.pw-panel {
-  width: min(620px, 90vw);
-  max-height: 84vh;
-  overflow-y: auto;
-  padding: 5px 8px 14px;
-  color: #f4ecd8;
+.pw-modal ::v-deep .modal.player-wake {
+  position: relative;
+  width: min(580px, 95vw);
+  padding: 0;
+  background: #101115;
+  border: 1px solid #484d58;
+  border-radius: 5px;
 }
-
-.pw-head {
+.pw-modal ::v-deep .modal.player-wake.maximized {
+  width: 100%;
+  max-width: 100%;
+  justify-content: flex-start;
+}
+.pw-modal ::v-deep .modal.player-wake > .top-right-buttons {
+  top: 9px;
+  right: 8px;
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: flex-start;
-  padding: 5px 40px 12px 3px;
-
-  h3 {
-    margin: 5px 0 0;
-    color: #d4b36b;
-    font-size: 23px;
-  }
+  gap: 6px;
 }
-
-.pw-kicker {
-  color: #c4b48d;
-  font-size: 13px;
+.pw-modal ::v-deep .modal.player-wake > .top-right-buttons svg {
+  width: 18px;
+  height: 18px;
 }
-
-.pw-queue {
-  flex: 0 0 auto;
-  border-radius: 999px;
-  padding: 5px 10px;
-  color: #ffdf9b;
-  background: rgba(121, 84, 20, 0.5);
-  font-size: 12px;
+.pw-panel {
+  min-width: 0;
+  padding: 0;
+  color: #e8ebf0;
+  text-align: left;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
 }
-
-.pw-message {
-  border: 1px solid rgba(187, 145, 65, 0.45);
-  border-radius: 10px;
-  padding: 16px;
-  background: rgba(75, 56, 19, 0.28);
-
-  p {
-    margin: 0;
-    color: #fff5d8;
-    font-size: 20px;
-    line-height: 1.7;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
+.pw-title {
+  margin: 0;
+  padding: 9px 58px;
+  color: #fff;
+  background: linear-gradient(
+    90deg,
+    #173979,
+    #121622 22%,
+    #101115 50%,
+    #221316 78%,
+    #751410
+  );
+  font: 700 16px/1.35 inherit;
+  font-family: inherit;
+  font-size: 16px;
+  text-align: center;
 }
-
-.pw-reply-preview {
-  margin-top: 12px;
-
-  > span {
-    display: block;
-    margin-bottom: 6px;
-    color: #aaa;
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-  }
-
-  > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  button {
-    border: 1px solid rgba(121, 175, 114, 0.5);
-    border-radius: 7px;
-    padding: 5px 8px;
-    color: #e0f7d9;
-    background: rgba(55, 100, 50, 0.3);
-    cursor: pointer;
-
-    b {
-      color: #ffaaa0;
-      margin-left: 3px;
-    }
-  }
-
-  em {
-    color: #888;
-    font-size: 13px;
-    font-style: normal;
-  }
-}
-
-.pw-main-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 13px;
-
-  button {
-    border: 1px solid rgba(187, 145, 65, 0.45);
-    border-radius: 8px;
-    padding: 11px 8px;
-    color: #f1e4c0;
-    background: rgba(73, 58, 29, 0.65);
-    cursor: pointer;
-    font-size: 15px;
-
-    &:hover,
-    &.selected {
-      border-color: #d4b36b;
-      color: #fff7dd;
-      background: rgba(120, 88, 28, 0.7);
-    }
-  }
-}
-
-.pw-picker,
-.pw-custom {
-  margin-top: 13px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  padding-top: 12px;
-}
-
+.pw-head,
+.pw-toolbar,
+.pw-main-actions,
+.pw-picker-actions,
 .pw-picker-head {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-  color: #ddd;
-  font-size: 13px;
-
-  span {
-    color: #999;
-  }
-}
-
-.pw-choice-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
   gap: 6px;
-  max-height: 230px;
-  overflow-y: auto;
-
-  button {
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 7px;
-    padding: 7px 8px;
-    color: #ddd;
-    text-align: left;
-    background: rgba(255, 255, 255, 0.05);
-    cursor: pointer;
-
-    &.selected {
-      border-color: #d4b36b;
-      color: #fff3cf;
-      background: rgba(124, 90, 25, 0.56);
-    }
-
-    span {
-      float: right;
-      color: #9ee495;
-    }
-  }
+  flex-wrap: wrap;
 }
-
+.pw-head,
+.pw-toolbar,
+.pw-main-actions,
+.pw-picker,
+.pw-custom,
+.pw-message,
+.pw-note,
+.pw-error {
+  margin: 8px 14px;
+}
+.pw-head {
+  justify-content: space-between;
+}
+.pw-head h3 {
+  margin: 2px 0;
+  font-size: 15px;
+  color: #fff;
+}
+.pw-kicker,
+.pw-queue,
+.pw-main-actions > span,
+.pw-note,
+.pw-reply-preview em,
+.pw-picker-head span {
+  font-size: 12px;
+  color: #aab2c0;
+}
+.pw-message {
+  padding: 7px 10px;
+  border-left: 2px solid #6b8ab8;
+  background: #191c22;
+}
+.pw-message p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pw-toolbar b {
+  margin-right: auto;
+}
+.pw-editor {
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+.pw-panel button {
+  min-height: 28px;
+  padding: 3px 8px;
+  color: #e6e9ee;
+  background: #1b1e24;
+  border: 1px solid #393e49;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pw-panel button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pw-panel button:hover:not(:disabled),
+.pw-panel button.selected,
+.pw-panel button[aria-expanded="true"] {
+  background: #2b384d;
+}
+.pw-panel button:focus-visible {
+  outline: 2px solid #9bbef5;
+  outline-offset: 1px;
+}
+.pw-panel button.pw-send {
+  background: #324f80;
+}
+.pw-reply-preview {
+  margin: 0 14px 9px;
+  border: 1px solid #393e48;
+  background: #0b0c10;
+  padding: 7px;
+  min-height: 42px;
+  max-height: 130px;
+  overflow: auto;
+}
+.pw-reply-preview div,
+.pw-main-actions > div,
+.pw-choice-list,
+.pw-picker-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.pw-reply-preview button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.pw-main-actions > span {
+  width: 32px;
+}
+.pw-main-actions > div {
+  min-width: 0;
+  flex: 1;
+}
+.pw-picker,
+.pw-custom {
+  padding: 8px;
+  border: 1px solid #383d47;
+  border-radius: 3px;
+  background: #15181d;
+}
+.pw-choice-list {
+  max-height: 140px;
+  overflow: auto;
+  margin-top: 6px;
+}
+.pw-picker-actions {
+  justify-content: flex-end;
+  margin-top: 6px;
+}
 .pw-custom textarea {
   box-sizing: border-box;
   width: 100%;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
-  padding: 10px;
   color: #fff;
-  background: rgba(0, 0, 0, 0.35);
-  font-family: inherit;
-  font-size: 15px;
+  background: #101217;
+  border: 1px solid #4c5360;
+  padding: 6px;
   resize: vertical;
 }
-
-.pw-picker-actions,
-.pw-submit {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 9px;
-  margin-top: 10px;
-
-  button {
-    border: 1px solid rgba(187, 145, 65, 0.55);
-    border-radius: 7px;
-    padding: 8px 13px;
-    color: #281d08;
-    background: #d4b36b;
-    cursor: pointer;
-
-    &:disabled {
-      opacity: 0.45;
-      cursor: default;
-    }
-
-    &.ghost {
-      color: #ddd;
-      background: transparent;
-    }
-  }
-}
-
 .pw-error {
-  margin: 10px 0 0;
   color: #ffb2a8;
-  font-size: 13px;
+  font-size: 12px;
 }
-
-.pw-submit {
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  padding-top: 12px;
-
-  span {
-    margin-right: auto;
-    color: #999;
-    font-size: 12px;
-  }
-
-  button {
-    padding: 10px 18px;
-  }
-}
-
-@media (max-width: 560px) {
-  .pw-panel {
-    width: 90vw;
-    max-height: 82vh;
-  }
-
-  .pw-head {
-    padding-right: 35px;
-
-    h3 {
-      font-size: 20px;
-    }
-  }
-
-  .pw-message p {
-    font-size: 17px;
-  }
-
-  .pw-main-actions,
-  .pw-choice-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.pw-note {
+  margin-bottom: 12px;
 }
 </style>

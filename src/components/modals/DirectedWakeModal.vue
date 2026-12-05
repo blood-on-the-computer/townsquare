@@ -1,307 +1,391 @@
 <template>
-  <Modal v-if="modals.directedWake" name="directed-wake" @close="close">
+  <Modal
+    v-if="modals.directedWake"
+    class="dw-modal"
+    name="directed-wake"
+    @close="close"
+  >
     <div class="dw-panel" v-if="target">
       <header class="dw-head">
-        <div>
-          <h3>快捷唤醒 · {{ target.seat }}号 {{ target.name }}</h3>
-          <p>消息只会发送给这个玩家，不会进入普通私聊或群聊。</p>
-        </div>
-        <span class="dw-phase">{{ currentPhase.label }}</span>
+        <h3 id="modalTitle">
+          <font-awesome-icon :icon="icons.bell" /> 快捷唤醒
+        </h3>
       </header>
 
-      <div class="dw-alert error" v-if="targetLeft">
-        该玩家已离座，不能继续发送。已发出的消息仍保留在下方历史中。
-      </div>
-      <div class="dw-alert" v-if="session.isReconnecting">
-        网络正在重连，发送任务会保留原消息 ID 并重试。
-      </div>
-      <div class="dw-alert error" v-if="!quickWake.connected">
-        连接已断开，暂不能发送。重连后会重试未确认的消息。
-      </div>
-      <div class="dw-alert error" v-else-if="targetOffline">
-        目标玩家已离线，暂不能发送。
-      </div>
-      <div class="dw-alert" v-if="quickWake.storageError">
-        {{ quickWake.storageError }}
-      </div>
-      <div class="dw-alert error" v-if="quickWake.notice">
-        {{ quickWake.notice }}
-      </div>
-
-      <WakeHistory :messages="history" />
-
-      <div class="dw-grid">
-        <section class="dw-section">
-          <div class="dw-section-title">
-            <h4>当前消息</h4>
-            <button
-              class="dw-link"
-              @click="clearFragments"
-              :disabled="!fragments.length"
-            >
-              清空
-            </button>
+      <div class="dw-body">
+        <div class="dw-context" id="modalDescription">
+          <div class="dw-recipient">
+            <span class="dw-seat" aria-hidden="true">{{ target.seat }}</span>
+            <div>
+              <span class="dw-kicker">唤醒对象</span>
+              <strong>{{ target.seat }}号・{{ target.name }}</strong>
+            </div>
           </div>
-          <div class="dw-preview" :class="{ empty: !preview }">
-            <template v-if="fragments.length">
+          <div class="dw-context-badges">
+            <span class="dw-phase">
+              <font-awesome-icon
+                :icon="grimoire.isNight ? icons.moon : icons.sun"
+              />
+              {{ currentPhase.label }}
+            </span>
+            <span
+              class="dw-presence"
+              :class="{ off: targetLeft || targetOffline }"
+            >
+              <span aria-hidden="true"></span>
+              {{ targetLeft ? "已离座" : targetOffline ? "离线" : "在线" }}
+            </span>
+          </div>
+        </div>
+
+        <div class="dw-notices" role="status">
+          <p class="dw-alert error" v-if="targetLeft">
+            该玩家已离座，不能继续发送。已发出的消息仍保留在下方历史中。
+          </p>
+          <p class="dw-alert" v-if="session.isReconnecting">
+            网络正在重连，发送任务会保留原消息 ID 并重试。
+          </p>
+          <p class="dw-alert error" v-if="!quickWake.connected">
+            连接已断开，暂不能发送。重连后会重试未确认的消息。
+          </p>
+          <p class="dw-alert error" v-else-if="targetOffline && !targetLeft">
+            目标玩家已离线，暂不能发送。
+          </p>
+          <p class="dw-alert" v-if="quickWake.storageError">
+            {{ quickWake.storageError }}
+          </p>
+          <p class="dw-alert error" v-if="quickWake.notice">
+            {{ quickWake.notice }}
+          </p>
+        </div>
+
+        <div class="dw-grid">
+          <section class="dw-compose" aria-labelledby="dw-draft-title">
+            <div class="dw-section-title">
+              <h4 id="dw-draft-title">
+                <font-awesome-icon :icon="icons.text" /> 消息草稿
+              </h4>
+              <div class="dw-draft-actions">
+                <button
+                  type="button"
+                  class="dw-link"
+                  :disabled="!fragments.length"
+                  @click="clearFragments"
+                >
+                  <font-awesome-icon :icon="icons.trash" /> 清空
+                </button>
+                <button
+                  type="button"
+                  class="dw-send"
+                  :disabled="!canSend"
+                  @click="sendMessage"
+                >
+                  <font-awesome-icon :icon="icons.send" /> 发送
+                </button>
+              </div>
+            </div>
+            <div
+              class="dw-preview"
+              ref="draft"
+              role="group"
+              aria-label="草稿内容"
+            >
               <button
+                type="button"
                 class="dw-fragment"
                 v-for="(fragment, index) in fragments"
                 :key="fragment.id"
-                @click="removeFragment(index)"
-                :title="'删除：' + fragment.text"
+                :data-kind="fragment.kind"
+                :aria-label="'移除：' + fragment.text"
+                @click="removeFragment(index, true)"
               >
-                {{ fragment.text }} <span>×</span>
+                <span>{{ fragment.text }}</span>
+                <font-awesome-icon :icon="icons.x" />
               </button>
-            </template>
-            <span v-else>从下方选择词语、玩家、角色或预设。</span>
-          </div>
+              <span class="dw-placeholder" v-if="!fragments.length">
+                点击快捷消息，或从「添加」中选用预设。
+              </span>
+            </div>
+            <p class="dw-draft-count" v-if="fragments.length">
+              已添加 {{ fragments.length }} 项
+            </p>
 
-          <div class="dw-button-grid">
-            <button
-              v-for="word in quickWords"
-              :key="word"
-              @click="addFragment(word)"
-            >
-              {{ word }}
-            </button>
-            <button @click="openSelector('players')">玩家</button>
-            <button @click="openSelector('roles')">角色</button>
-            <button @click="customOpen = !customOpen">自定义文本</button>
-            <button
-              class="number"
-              v-for="number in [0, 1, 2, 3, 4, 5]"
-              :key="number"
-              @click="addFragment(number)"
-            >
-              {{ number }}
-            </button>
-          </div>
+            <h4 class="dw-quick-title">
+              <font-awesome-icon :icon="icons.bolt" /> 快捷消息
+            </h4>
+            <div class="dw-shortcuts">
+              <div class="dw-quick-row">
+                <span>常用</span>
+                <div class="dw-options" ref="common">
+                  <button
+                    type="button"
+                    class="dw-key"
+                    v-for="word in quickWords"
+                    :key="word.text"
+                    @click="addFragment(word.text, 'quick')"
+                  >
+                    <font-awesome-icon
+                      :class="word.icon"
+                      :icon="icons[word.icon]"
+                    />
+                    {{ word.text }}
+                  </button>
+                </div>
+              </div>
+              <div class="dw-quick-row">
+                <span>数字</span>
+                <div class="dw-options">
+                  <button
+                    type="button"
+                    class="dw-key number"
+                    v-for="number in [0, 1, 2, 3, 4, 5]"
+                    :key="number"
+                    @click="addFragment(number, 'quick')"
+                  >
+                    {{ number }}
+                  </button>
+                </div>
+              </div>
+              <div class="dw-quick-row">
+                <span>添加</span>
+                <div class="dw-options" ref="pickerButtons">
+                  <button
+                    type="button"
+                    class="dw-key"
+                    v-for="item in pickers"
+                    :key="item.id"
+                    :data-picker="item.id"
+                    :aria-expanded="selector === item.id ? 'true' : 'false'"
+                    @click="openSelector(item.id)"
+                  >
+                    <font-awesome-icon :icon="icons[item.icon]" />
+                    {{ item.label }}
+                  </button>
+                </div>
+              </div>
+            </div>
 
-          <div class="dw-picker" v-if="selector">
-            <div class="dw-picker-head">
-              <b>{{
-                selector === "players" ? "按顺序选择玩家" : "按顺序选择角色"
-              }}</b>
-              <span
-                >已选
-                {{
-                  selector === "players"
-                    ? selectedPlayerIds.length
-                    : selectedRoleIds.length
-                }}
-                项</span
+            <div
+              class="dw-picker"
+              v-if="selector"
+              ref="picker"
+              @keydown.esc.stop="closeSelector"
+            >
+              <div
+                class="dw-choice-list"
+                role="group"
+                aria-label="按顺序选择玩家"
+                v-if="selector === 'players'"
               >
-            </div>
-            <div class="dw-choice-list" v-if="selector === 'players'">
-              <button
-                v-for="player in selectablePlayers"
-                :key="player.id"
-                :class="{ selected: selectedPlayerIds.includes(player.id) }"
-                @click="toggleSelection(selectedPlayerIds, player.id)"
+                <button
+                  type="button"
+                  class="dw-key"
+                  v-for="player in selectablePlayers"
+                  :key="player.id"
+                  :aria-pressed="
+                    selectionOrder('player', player.id) ? 'true' : 'false'
+                  "
+                  @click="
+                    toggleSelection(
+                      'player',
+                      player.id,
+                      `${player.seat}号玩家 ${player.name}`,
+                    )
+                  "
+                >
+                  {{ player.seat }}号・{{ player.name }}
+                  <span v-if="selectionOrder('player', player.id)"
+                    >#{{ selectionOrder("player", player.id) }}</span
+                  >
+                </button>
+              </div>
+              <div
+                class="dw-choice-list"
+                role="group"
+                aria-label="按顺序选择角色"
+                v-else-if="selector === 'roles'"
               >
-                {{ player.seat }}. {{ player.name }}
-                <span v-if="selectedPlayerIds.includes(player.id)">
-                  {{ selectedPlayerIds.indexOf(player.id) + 1 }}
-                </span>
-              </button>
-            </div>
-            <div class="dw-choice-list roles" v-else>
-              <button
-                v-for="role in selectableRoles"
-                :key="role.id"
-                :class="{ selected: selectedRoleIds.includes(role.id) }"
-                @click="toggleSelection(selectedRoleIds, role.id)"
+                <button
+                  type="button"
+                  class="dw-key"
+                  v-for="role in selectableRoles"
+                  :key="role.id"
+                  :aria-pressed="
+                    selectionOrder('role', role.id) ? 'true' : 'false'
+                  "
+                  @click="toggleSelection('role', role.id, role.name)"
+                >
+                  {{ role.name }}
+                  <span v-if="selectionOrder('role', role.id)"
+                    >#{{ selectionOrder("role", role.id) }}</span
+                  >
+                </button>
+              </div>
+              <form
+                class="dw-custom"
+                v-else-if="selector === 'custom'"
+                @submit.prevent="addCustom"
               >
-                {{ role.name }}
-                <span v-if="selectedRoleIds.includes(role.id)">
-                  {{ selectedRoleIds.indexOf(role.id) + 1 }}
-                </span>
-              </button>
-            </div>
-            <div class="dw-picker-actions">
-              <button class="ghost" @click="selector = ''">取消</button>
-              <button @click="confirmSelector">加入消息</button>
-            </div>
-          </div>
-
-          <form class="dw-custom" v-if="customOpen" @submit.prevent="addCustom">
-            <textarea
-              v-model="customText"
-              maxlength="500"
-              placeholder="输入要发给玩家的纯文本"
-              rows="3"
-              @focus="$store.commit('session/setTyping', true)"
-              @blur="$store.commit('session/setTyping', false)"
-            ></textarea>
-            <div class="dw-custom-actions">
-              <button type="button" class="ghost" @click="customOpen = false">
-                取消
-              </button>
-              <button type="submit" :disabled="!customText.trim()">
-                加入消息
-              </button>
-            </div>
-          </form>
-
-          <div class="dw-send-row">
-            <span v-if="targetLeft">玩家已离座，发送已禁用。</span>
-            <span v-else-if="!preview">消息不能为空。</span>
-            <button
-              class="dw-send"
-              :disabled="
-                !preview || targetLeft || targetOffline || !quickWake.connected
-              "
-              @click="sendMessage"
-            >
-              <font-awesome-icon icon="paper-plane" />
-              发送
-            </button>
-          </div>
-        </section>
-
-        <section class="dw-section">
-          <div class="dw-section-title">
-            <h4>我的预设</h4>
-            <button class="dw-link" @click="deletingPresets = !deletingPresets">
-              {{ deletingPresets ? "完成删除" : "删除预设" }}
-            </button>
-          </div>
-          <form class="dw-preset-add" @submit.prevent="addPreset">
-            <input
-              v-model="presetText"
-              maxlength="500"
-              placeholder="新增常用文本"
-            />
-            <button
-              type="submit"
-              :disabled="!presetText.trim()"
-              title="新增预设"
-            >
-              <font-awesome-icon icon="plus" />
-            </button>
-          </form>
-          <p class="dw-empty" v-if="!quickWake.presets.length">
-            预设保存在当前浏览器，跨房间可用。
-          </p>
-          <div class="dw-presets">
-            <button
-              v-for="(preset, index) in quickWake.presets"
-              :key="preset + index"
-              :class="{ deleting: deletingPresets }"
-              @click="
-                deletingPresets ? removePreset(index) : addFragment(preset)
-              "
-            >
-              <font-awesome-icon
-                :icon="deletingPresets ? 'trash-alt' : 'plus'"
+                <input
+                  ref="customField"
+                  v-model="customText"
+                  aria-label="自定义消息"
+                  maxlength="500"
+                  placeholder="输入自定义消息"
+                  autocomplete="off"
+                  @focus="$store.commit('session/setTyping', true)"
+                  @blur="$store.commit('session/setTyping', false)"
+                />
+                <button
+                  type="submit"
+                  class="dw-key"
+                  :disabled="!customText.trim()"
+                >
+                  加入草稿
+                </button>
+              </form>
+              <WakePresetMenu
+                v-if="selector === 'preset'"
+                @select="addFragment"
               />
-              <span>{{ preset }}</span>
-            </button>
+            </div>
+          </section>
+
+          <section class="dw-story" aria-labelledby="dw-story-title">
+            <h4 id="dw-story-title">
+              <font-awesome-icon :icon="icons.bell" /> 说书人常用
+            </h4>
+            <StoryWakePhrases @select="addFragment($event, 'quick')" />
+          </section>
+        </div>
+
+        <WakeHistory class="dw-history" :messages="history" />
+
+        <details class="dw-phrases-section">
+          <summary>完整句式</summary>
+          <div class="dw-phrase-content">
+            <div class="dw-section-title" v-if="phrase">
+              <button type="button" class="dw-link" @click="phrase = null">
+                返回句式列表
+              </button>
+            </div>
+
+            <div class="dw-phrase-list" v-if="!phrase">
+              <button
+                type="button"
+                class="dw-key"
+                v-for="item in phrases"
+                :key="item.key"
+                @click="openPhrase(item)"
+              >
+                {{ phrasePreview(item) }}
+              </button>
+            </div>
+
+            <div class="dw-phrase-editor" v-else>
+              <div class="dw-phrase-line">
+                <template v-for="(seg, index) in phrase.seg">
+                  <span :key="'text-' + index" v-if="!isSlot(seg)">{{
+                    seg
+                  }}</span>
+                  <button
+                    type="button"
+                    class="dw-key"
+                    v-else
+                    :key="'slot-' + index"
+                    :class="{
+                      filled: hasPhraseValue(picked[slotKey(seg)]),
+                      active: activeSlot === slotKey(seg),
+                      optional: isOptional(seg),
+                    }"
+                    @click="activeSlot = slotKey(seg)"
+                  >
+                    {{ slotChoice(seg) }}
+                  </button>
+                </template>
+              </div>
+
+              <div class="dw-phrase-options" v-if="activeDef">
+                <template v-if="activeType === 'role'">
+                  <button
+                    type="button"
+                    class="dw-key"
+                    v-for="role in selectableRoles"
+                    :key="role.id"
+                    :class="{
+                      selected:
+                        picked[activeSlot] && picked[activeSlot].id === role.id,
+                    }"
+                    @click="pickPhraseRole(role)"
+                  >
+                    {{ role.name }}
+                  </button>
+                </template>
+                <template v-else-if="activeType === 'align'">
+                  <button
+                    type="button"
+                    class="dw-key"
+                    v-for="align in ['good', 'evil']"
+                    :key="align"
+                    :class="{ selected: picked[activeSlot] === align }"
+                    @click="pickPhraseValue(align)"
+                  >
+                    {{ ALIGN_LABEL[align] }}
+                  </button>
+                </template>
+                <template v-else-if="activeType === 'num'">
+                  <button
+                    type="button"
+                    class="dw-key"
+                    v-for="number in phraseNumbers"
+                    :key="number"
+                    :class="{ selected: picked[activeSlot] === number }"
+                    @click="pickPhraseValue(number)"
+                  >
+                    {{ number }}
+                  </button>
+                </template>
+                <template v-else-if="activeType === 'seat'">
+                  <button
+                    type="button"
+                    class="dw-key"
+                    v-for="number in players.length"
+                    :key="number"
+                    :class="{ selected: picked[activeSlot] === number }"
+                    @click="pickPhraseValue(number)"
+                  >
+                    {{ number }}号
+                  </button>
+                </template>
+                <button
+                  type="button"
+                  class="dw-link"
+                  v-if="
+                    isOptional(
+                      phrase.slots.find((slot) => slot.key === activeSlot),
+                    )
+                  "
+                  @click="$delete(picked, activeSlot)"
+                >
+                  留空
+                </button>
+              </div>
+
+              <div class="dw-phrase-actions">
+                <span>{{ phraseText || "请填空" }}</span>
+                <button
+                  type="button"
+                  class="dw-key"
+                  :disabled="!phraseReady"
+                  @click="addPhrase"
+                >
+                  加入消息
+                </button>
+              </div>
+            </div>
           </div>
-        </section>
+        </details>
       </div>
-
-      <section class="dw-section dw-phrases-section">
-        <div class="dw-section-title">
-          <h4>完整句式</h4>
-          <button class="dw-link" v-if="phrase" @click="phrase = null">
-            返回句式列表
-          </button>
-        </div>
-
-        <div class="dw-phrase-list" v-if="!phrase">
-          <button
-            v-for="item in phrases"
-            :key="item.key"
-            @click="openPhrase(item)"
-          >
-            {{ phrasePreview(item) }}
-          </button>
-        </div>
-
-        <div class="dw-phrase-editor" v-else>
-          <div class="dw-phrase-line">
-            <template v-for="(seg, index) in phrase.seg">
-              <span :key="'text-' + index" v-if="!isSlot(seg)">{{ seg }}</span>
-              <button
-                v-else
-                :key="'slot-' + index"
-                :class="{
-                  filled: !!picked[slotKey(seg)],
-                  active: activeSlot === slotKey(seg),
-                  optional: isOptional(seg),
-                }"
-                @click="activeSlot = slotKey(seg)"
-              >
-                {{ slotChoice(seg) }}
-              </button>
-            </template>
-          </div>
-
-          <div class="dw-phrase-options" v-if="activeDef">
-            <template v-if="activeType === 'role'">
-              <button
-                v-for="role in selectableRoles"
-                :key="role.id"
-                :class="{
-                  selected:
-                    picked[activeSlot] && picked[activeSlot].id === role.id,
-                }"
-                @click="pickPhraseRole(role)"
-              >
-                {{ role.name }}
-              </button>
-            </template>
-            <template v-else-if="activeType === 'align'">
-              <button
-                v-for="align in ['good', 'evil']"
-                :key="align"
-                :class="{ selected: picked[activeSlot] === align }"
-                @click="pickPhraseValue(align)"
-              >
-                {{ ALIGN_LABEL[align] }}
-              </button>
-            </template>
-            <template v-else-if="activeType === 'num'">
-              <button
-                v-for="number in phraseNumbers"
-                :key="number"
-                :class="{ selected: picked[activeSlot] === number }"
-                @click="pickPhraseValue(number)"
-              >
-                {{ number }}
-              </button>
-            </template>
-            <template v-else-if="activeType === 'seat'">
-              <button
-                v-for="number in players.length"
-                :key="number"
-                :class="{ selected: picked[activeSlot] === number }"
-                @click="pickPhraseValue(number)"
-              >
-                {{ number }}号
-              </button>
-            </template>
-            <button
-              class="ghost"
-              v-if="
-                isOptional(phrase.slots.find((slot) => slot.key === activeSlot))
-              "
-              @click="$delete(picked, activeSlot)"
-            >
-              留空
-            </button>
-          </div>
-
-          <div class="dw-phrase-actions">
-            <span>{{ phraseText || "请填空" }}</span>
-            <button :disabled="!phraseReady" @click="addPhrase">
-              加入消息
-            </button>
-          </div>
-        </div>
-      </section>
     </div>
   </Modal>
 </template>
@@ -310,6 +394,25 @@
 import { mapState } from "vuex";
 import Modal from "./Modal";
 import WakeHistory from "./WakeHistory";
+import WakePresetMenu from "./WakePresetMenu";
+import StoryWakePhrases from "./StoryWakePhrases";
+import {
+  faBell,
+  faBolt,
+  faBookmark,
+  faCheck,
+  faCommentAlt,
+  faMask,
+  faMoon,
+  faPaperPlane,
+  faPen,
+  faSun,
+  faThumbsDown,
+  faThumbsUp,
+  faTimes,
+  faTrashAlt,
+  faUser,
+} from "@fortawesome/free-solid-svg-icons";
 import {
   ALIGN_LABEL,
   QUICK_PHRASES,
@@ -332,19 +435,50 @@ const PHRASE_NUMBERS = Array.from({ length: 13 }, (_, index) => index);
 const hasPhraseValue = (value) =>
   value !== undefined && value !== null && value !== "";
 
+const ICONS = {
+  bell: faBell,
+  bolt: faBolt,
+  bookmark: faBookmark,
+  check: faCheck,
+  mask: faMask,
+  moon: faMoon,
+  pen: faPen,
+  send: faPaperPlane,
+  sun: faSun,
+  text: faCommentAlt,
+  thumbDown: faThumbsDown,
+  thumbUp: faThumbsUp,
+  trash: faTrashAlt,
+  user: faUser,
+  x: faTimes,
+};
+const QUICK_WORDS = [
+  { text: "善良", icon: "thumbUp" },
+  { text: "了解", icon: "text" },
+  { text: "邪恶", icon: "thumbDown" },
+  { text: "是", icon: "check" },
+  { text: "否", icon: "x" },
+  { text: "你得知", icon: "text" },
+  { text: "你的能力未生效", icon: "x" },
+];
+const PICKERS = [
+  { id: "players", label: "玩家", icon: "user" },
+  { id: "roles", label: "角色", icon: "mask" },
+  { id: "custom", label: "自定义", icon: "pen" },
+  { id: "preset", label: "预设", icon: "bookmark" },
+];
+
 export default {
   name: "DirectedWakeModal",
-  components: { Modal, WakeHistory },
+  components: { Modal, WakeHistory, WakePresetMenu, StoryWakePhrases },
   data() {
     return {
       fragments: [],
-      customOpen: false,
       customText: "",
       selector: "",
-      selectedPlayerIds: [],
-      selectedRoleIds: [],
-      deletingPresets: false,
-      presetText: "",
+      icons: ICONS,
+      quickWords: QUICK_WORDS,
+      pickers: PICKERS,
       phrases: QUICK_PHRASES,
       phrase: null,
       picked: {},
@@ -385,8 +519,14 @@ export default {
     preview() {
       return composeText(this.fragments);
     },
-    quickWords() {
-      return ["了解", "是", "否", "善良", "邪恶"];
+    canSend() {
+      return !!(
+        this.preview &&
+        this.target &&
+        !this.targetLeft &&
+        !this.targetOffline &&
+        this.quickWake.connected
+      );
     },
     selectablePlayers() {
       return this.players
@@ -451,20 +591,15 @@ export default {
       }
       this.$store.commit("session/setTyping", false);
       this.fragments = [];
-      this.customOpen = false;
       this.customText = "";
       this.selector = "";
-      this.selectedPlayerIds = [];
-      this.selectedRoleIds = [];
       this.phrase = null;
       this.picked = {};
-      this.presetText = "";
-      this.deletingPresets = false;
+      this.activeSlot = "";
     },
     history: {
       handler() {
         this.$nextTick(() => {
-          this.scrollHistory();
           // 窗口开着时收到回复，也算“看到” → 直接绿
           this.markVisibleRepliesSeen();
         });
@@ -474,11 +609,11 @@ export default {
   },
   mounted() {
     this.$nextTick(() => {
-      this.scrollHistory();
       this.markVisibleRepliesSeen();
     });
   },
   methods: {
+    hasPhraseValue,
     isSlot,
     slotKey,
     slotType,
@@ -496,81 +631,95 @@ export default {
       const list =
         this.$store.getters["quickWake/sentForTarget"](this.target.playerId) ||
         [];
-      if (!list.some((message) => message.reply && !message.replySeenAt)) return;
+      if (!list.some((message) => message.reply && !message.replySeenAt))
+        return;
       this.$store.commit(
         "quickWake/markRepliesSeenForTarget",
         this.target.playerId,
       );
     },
-    scrollHistory() {
-      if (this.$refs.history)
-        this.$refs.history.scrollTop = this.$refs.history.scrollHeight;
-    },
-    fragmentId() {
-      return makeId("fragment");
-    },
-    addFragment(text) {
+    addFragment(text, kind = "preset", sourceId = null) {
       const value = normalizeText(String(text), 1000);
       if (!value) return;
-      this.fragments.push({ id: this.fragmentId(), text: value });
+      this.fragments.push({
+        id: makeId("fragment"),
+        text: value,
+        kind,
+        sourceId,
+      });
+      this.$nextTick(() => {
+        const draft = this.$refs.draft;
+        if (draft) draft.scrollTop = draft.scrollHeight;
+      });
     },
-    removeFragment(index) {
+    removeFragment(index, restoreFocus = false) {
       this.fragments.splice(index, 1);
+      if (restoreFocus) {
+        this.$nextTick(() => {
+          const draft = this.$refs.draft;
+          const token =
+            draft && draft.children[Math.min(index, this.fragments.length - 1)];
+          if (token) token.focus();
+          else this.focusCommon();
+        });
+      }
+    },
+    focusCommon() {
+      const common = this.$refs.common;
+      if (common) common.firstElementChild.focus();
     },
     clearFragments() {
       this.fragments = [];
+      this.focusCommon();
     },
     openSelector(type) {
-      this.selector = type;
-      this.selectedPlayerIds = [];
-      this.selectedRoleIds = [];
-      this.customOpen = false;
-    },
-    toggleSelection(list, id) {
-      const index = list.indexOf(id);
-      if (index >= 0) list.splice(index, 1);
-      else list.push(id);
-    },
-    confirmSelector() {
-      if (this.selector === "players") {
-        this.selectedPlayerIds.forEach((id) => {
-          const player = this.selectablePlayers.find((item) => item.id === id);
-          if (player) this.addFragment(`${player.seat}号玩家 ${player.name}`);
-        });
-      } else if (this.selector === "roles") {
-        this.selectedRoleIds.forEach((id) => {
-          const role = this.selectableRoles.find((item) => item.id === id);
-          if (role) this.addFragment(role.name);
-        });
+      if (this.selector === type) {
+        this.closeSelector();
+        return;
       }
+      if (this.selector === "custom")
+        this.$store.commit("session/setTyping", false);
+      this.selector = type;
+      this.$nextTick(() => {
+        const picker = this.$refs.picker;
+        const first =
+          this.$refs.customField ||
+          (picker && picker.querySelector("button:not(:disabled)"));
+        if (first) first.focus();
+      });
+    },
+    closeSelector() {
+      const current = this.selector;
+      if (current === "custom") this.$store.commit("session/setTyping", false);
       this.selector = "";
+      const buttons = this.$refs.pickerButtons;
+      const trigger =
+        buttons && buttons.querySelector(`[data-picker="${current}"]`);
+      if (trigger) trigger.focus();
+    },
+    selectionOrder(kind, id) {
+      return (
+        this.fragments
+          .filter((fragment) => fragment.kind === kind)
+          .findIndex((fragment) => fragment.sourceId === id) + 1
+      );
+    },
+    toggleSelection(kind, id, text) {
+      const index = this.fragments.findIndex(
+        (fragment) => fragment.kind === kind && fragment.sourceId === id,
+      );
+      if (index >= 0) this.removeFragment(index);
+      else this.addFragment(text, kind, id);
     },
     addCustom() {
       const text = normalizeText(this.customText, 500);
       if (!text) return;
-      this.addFragment(text);
+      this.addFragment(text, "custom");
       this.customText = "";
-      this.customOpen = false;
-      this.$store.commit("session/setTyping", false);
-    },
-    addPreset() {
-      const text = normalizeText(this.presetText, 500);
-      if (!text) return;
-      this.$store.commit("quickWake/addPreset", text);
-      this.presetText = "";
-    },
-    removePreset(index) {
-      this.$store.commit("quickWake/removePreset", index);
+      if (this.$refs.customField) this.$refs.customField.focus();
     },
     sendMessage() {
-      if (
-        !this.preview ||
-        !this.target ||
-        this.targetLeft ||
-        this.targetOffline ||
-        !this.quickWake.connected
-      )
-        return;
+      if (!this.canSend) return;
       try {
         const message = createWakeMessage({
           id: makeId("wake"),
@@ -586,33 +735,15 @@ export default {
         this.$store.commit("quickWake/setNotice", "");
         this.$store.commit("quickWake/enqueueMessage", message);
         this.fragments = [];
-        this.$nextTick(this.scrollHistory);
         // 该窗口若带 returnTo（从夜间助手打开），发送完自动关闭并回到来源
         if (this.target && this.target.returnTo) {
           this.$nextTick(() => this.close());
+        } else {
+          this.focusCommon();
         }
       } catch (error) {
         this.$store.commit("quickWake/setNotice", error.message);
       }
-    },
-    statusLabel(status) {
-      return (
-        {
-          sending: "发送中",
-          accepted: "待玩家确认",
-          delivered: "玩家已收到",
-          replied: "已回复",
-          failed: "发送失败",
-        }[status] || status
-      );
-    },
-    formatTime(value) {
-      const date = new Date(value);
-      if (Number.isNaN(date.getTime())) return "";
-      return date.toLocaleTimeString("zh-CN", {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
     },
     phrasePreview(item) {
       return item.seg
@@ -660,7 +791,7 @@ export default {
     },
     addPhrase() {
       if (!this.phraseReady) return;
-      this.addFragment(this.phraseText);
+      this.addFragment(this.phraseText, "phrase");
       this.phrase = null;
       this.picked = {};
     },
@@ -669,537 +800,631 @@ export default {
 </script>
 
 <style scoped lang="scss">
-@import "../../vars.scss";
+/* The native Modal owns visibility, dismissal and maximization. */
+.dw-modal ::v-deep .modal.directed-wake {
+  position: relative;
+  box-sizing: border-box;
+  width: min(766px, calc(100vw - 20px));
+  max-width: none;
+  max-height: 94vh;
+  max-height: 94dvh;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #545964;
+  border-radius: 5px;
+  background: #0c0d10;
+  box-shadow:
+    0 16px 55px #05070ba8,
+    0 2px 7px #0009;
+  color: #f0f1f4;
+
+  > .slot {
+    min-height: 0;
+    display: flex;
+  }
+
+  > .top-right-buttons {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    top: 7px;
+    right: 7px;
+
+    > .top-right-button {
+      box-sizing: border-box;
+      width: 28px;
+      height: 28px;
+      padding: 7px;
+      border: 1px solid transparent;
+      border-radius: 3px;
+      color: #fff;
+
+      &:hover {
+        border-color: #ffffff23;
+        background: #ffffff17;
+      }
+    }
+  }
+
+  &.maximized {
+    width: 100%;
+    max-height: 100%;
+    justify-content: flex-start;
+    border: 0;
+    border-radius: 0;
+
+    > .slot {
+      flex: 1;
+    }
+  }
+}
 
 .dw-panel {
-  width: min(980px, 92vw);
-  max-height: 88vh;
-  overflow-y: auto;
-  color: #f4ecd8;
-  padding: 4px 10px 12px;
+  --dw-muted: #a2a8b3;
+  --dw-line: #35383f;
+  --dw-inset: 16px;
+  --dw-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  container: dw-panel / inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC",
+    system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+
+  h3,
+  h4,
+  p {
+    margin: 0;
+  }
+
+  h3,
+  h4 {
+    color: inherit;
+    font-family: inherit;
+  }
+
+  h4 {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+
+    svg {
+      color: #b1b8c6;
+    }
+  }
+
+  button,
+  input {
+    box-sizing: border-box;
+    font-family: inherit;
+    transition:
+      background-color 160ms var(--dw-ease),
+      border-color 160ms var(--dw-ease),
+      color 160ms var(--dw-ease);
+  }
+
+  button {
+    cursor: pointer;
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+
+    &:not(:disabled):active {
+      transform: translateY(1px);
+    }
+  }
+
+  button,
+  input,
+  summary {
+    &:focus-visible {
+      outline: 2px solid #adcaff;
+      outline-offset: 2px;
+    }
+  }
 }
 
 .dw-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 20px;
-  padding: 4px 46px 14px 4px;
+  display: grid;
+  flex: none;
+  min-height: 42px;
+  place-items: center;
+  padding-inline: 68px;
+  border-bottom: 1px solid #45464e;
+  background: linear-gradient(
+    90deg,
+    #184499 0%,
+    #121621 22%,
+    #101115 50%,
+    #221316 78%,
+    #8c0608 100%
+  );
 
   h3 {
-    margin: 0 0 6px;
-    color: #d4b36b;
-    font-size: 26px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.13em;
+    white-space: nowrap;
   }
+}
 
-  p {
-    margin: 0;
-    color: #bbb;
-    font-size: 14px;
+.dw-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #515969 #14161a;
+}
+
+.dw-context,
+.dw-recipient,
+.dw-context-badges,
+.dw-phase,
+.dw-presence {
+  display: flex;
+  align-items: center;
+}
+
+.dw-context {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 11px var(--dw-inset);
+  border-bottom: 1px solid var(--dw-line);
+  background: #ffffff05;
+}
+
+.dw-recipient {
+  min-width: 0;
+  gap: 9px;
+
+  strong {
+    letter-spacing: 0.035em;
+    overflow-wrap: anywhere;
   }
+}
+
+.dw-seat {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  flex: none;
+  width: 31px;
+  height: 31px;
+  border: 1px solid #4d5669;
+  border-radius: 50%;
+  background: #252b35;
+  color: #e4edff;
+  font:
+    700 15px Georgia,
+    serif;
+}
+
+.dw-kicker {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--dw-muted);
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+}
+
+.dw-context-badges {
+  flex-wrap: wrap;
+  gap: 12px;
+  color: #c7cbd4;
+  font-size: 12px;
+}
+
+.dw-phase,
+.dw-presence {
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .dw-phase {
-  flex: 0 0 auto;
-  border: 1px solid rgba(187, 145, 65, 0.55);
-  border-radius: 999px;
-  padding: 5px 12px;
-  color: #d4b36b;
-  background: rgba(0, 0, 0, 0.35);
+  padding-right: 12px;
+  border-right: 1px solid #3d414a;
 }
 
-.dw-alert {
-  margin: 0 0 10px;
-  border-radius: 8px;
-  padding: 9px 12px;
-  color: #e4d7b7;
-  background: rgba(130, 105, 55, 0.25);
-  font-size: 13px;
+.dw-presence {
+  color: #c2d1c9;
+
+  > span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #85bb9a;
+  }
+
+  &.off {
+    color: #c1bac0;
+    > span {
+      background: #9a8990;
+    }
+  }
+}
+
+.dw-panel .dw-alert {
+  margin: 6px var(--dw-inset) 0;
+  padding: 5px 8px;
+  border-radius: 3px;
+  background: #262423;
+  color: #e7d3b4;
+  font-size: 12px;
 
   &.error {
-    color: #ffd8d2;
-    background: rgba(150, 35, 35, 0.34);
+    background: #2d1b20;
+    color: #ecc0bc;
   }
 }
 
 .dw-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.65fr);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
 
-.dw-section {
-  margin-bottom: 14px;
-  border: 1px solid rgba(187, 145, 65, 0.28);
-  border-radius: 10px;
-  padding: 12px;
-  background: rgba(9, 9, 9, 0.48);
+.dw-compose,
+.dw-story {
   min-width: 0;
+  padding: 13px var(--dw-inset) 12px;
+}
+
+.dw-story {
+  border-left: 1px solid var(--dw-line);
+  background: #ffffff03;
+
+  h4 {
+    min-height: 28px;
+    margin-bottom: 7px;
+  }
+}
+
+.dw-section-title,
+.dw-draft-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .dw-section-title {
-  display: flex;
   justify-content: space-between;
+  min-height: 28px;
+  margin-bottom: 7px;
+}
+
+.dw-link,
+.dw-send,
+.dw-key,
+.dw-fragment {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 9px;
-
-  h4 {
-    margin: 0;
-    color: #d4b36b;
-    font-size: 15px;
-    letter-spacing: 0.04em;
-  }
-
-  > span {
-    color: #999;
-    font-size: 12px;
-  }
-}
-
-button {
-  font-family: inherit;
-}
-
-.dw-history {
-  max-height: 230px;
-  overflow-y: auto;
-  padding-right: 5px;
-}
-
-.dw-history-item {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 9px 2px 11px;
-
-  &:last-child {
-    border-bottom: 0;
-  }
-}
-
-.dw-history-meta,
-.dw-reply-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  color: #aaa;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 3px;
   font-size: 12px;
-}
-
-.dw-phase-badge {
-  border: 1px solid rgba(187, 145, 65, 0.45);
-  border-radius: 5px;
-  padding: 1px 5px;
-  color: #d4b36b;
-}
-
-.dw-history-content {
-  margin: 7px 0 0;
-  color: #fff5d9;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.dw-history-error {
-  margin: 5px 0 0;
-  color: #ffaaa0;
-  font-size: 12px;
-}
-
-.dw-history-reply {
-  margin-top: 8px;
-  border-left: 3px solid rgba(121, 175, 114, 0.65);
-  border-radius: 0 6px 6px 0;
-  padding: 7px 9px;
-  background: rgba(65, 105, 60, 0.2);
-
-  p {
-    margin: 5px 0 0;
-    color: #dff3d8;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-}
-
-.dw-status {
-  margin-left: auto;
-  color: #aaa;
-
-  &.delivered {
-    color: #b9d9ff;
-  }
-
-  &.replied {
-    color: #a9e5a0;
-  }
-
-  &.failed {
-    color: #ffaaa0;
-  }
-}
-
-.dw-empty {
-  margin: 7px 0;
-  color: #888;
-  font-size: 13px;
+  line-height: 1.3;
 }
 
 .dw-link {
-  border: 0;
+  padding: 4px 7px;
   background: transparent;
-  color: #d4b36b;
-  cursor: pointer;
-  font-size: 12px;
+  color: #c3c9d5;
+  font-size: 11px;
+  white-space: nowrap;
 
+  &:hover:not(:disabled) {
+    background: #262a33;
+    color: #fff;
+  }
   &:disabled {
-    opacity: 0.4;
-    cursor: default;
+    color: #7e8593;
+  }
+}
+
+.dw-send,
+.dw-key {
+  min-height: 28px;
+  padding: 3px 8px;
+}
+
+.dw-send {
+  border-color: #7498d0;
+  background: #324f80;
+  color: #f6f9ff;
+  font-weight: 650;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    background: #42639b;
+  }
+  &:disabled {
+    border-color: #3c424e;
+    background: #24272f;
+    color: #969da9;
   }
 }
 
 .dw-preview {
-  min-height: 62px;
   display: flex;
+  box-sizing: border-box;
   flex-wrap: wrap;
   align-content: flex-start;
-  gap: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
-  padding: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  color: #fff;
-  line-height: 1.5;
+  align-items: center;
+  gap: 5px;
+  min-height: 65px;
+  max-height: 141px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #383d47;
+  border-radius: 3px;
+  background: #090a0d;
+  scrollbar-color: #515969 #14161a;
+}
 
-  &.empty {
-    align-items: center;
-    color: #888;
-  }
+.dw-placeholder {
+  padding: 3px 2px;
+  color: #a0a6b0;
+  font-size: 12px;
 }
 
 .dw-fragment {
-  border: 1px solid rgba(187, 145, 65, 0.42);
-  border-radius: 8px;
-  padding: 3px 7px;
-  color: #f7e8be;
-  background: rgba(111, 84, 29, 0.3);
-  cursor: pointer;
+  max-width: 100%;
+  min-width: 0;
+  gap: 7px;
+  padding: 4px 7px;
+  border-color: #4a5467;
+  background: #232c3a;
+  color: inherit;
+  text-align: left;
 
+  &[data-kind="role"] {
+    border-color: #564e63;
+    background: #30283a;
+  }
+  &[data-kind="custom"],
+  &[data-kind="preset"] {
+    border-color: #494f5b;
+    background: #272a32;
+  }
+  &:hover {
+    border-color: #827783;
+    background: #353342;
+  }
   span {
-    color: #ffaaa0;
-    margin-left: 3px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  svg {
+    flex: none;
+    width: 9px;
+    color: #c1c9d7;
   }
 }
 
-.dw-button-grid,
-.dw-picker,
-.dw-phrase-options {
+.dw-panel .dw-draft-count {
+  margin-top: 4px;
+  color: var(--dw-muted);
+  font-size: 11px;
+  text-align: right;
+}
+
+.dw-panel .dw-quick-title {
+  margin: 12px 0 7px;
+}
+
+.dw-shortcuts {
+  display: grid;
+  gap: 5px;
+}
+
+.dw-quick-row {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr);
+  gap: 7px;
+
+  > span {
+    color: var(--dw-muted);
+    font-size: 11px;
+    line-height: 28px;
+  }
+}
+
+.dw-options,
+.dw-choice-list,
+.dw-custom {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  align-items: flex-start;
+  gap: 5px;
 }
 
-.dw-button-grid {
-  margin-top: 9px;
+.dw-key {
+  max-width: 100%;
+  border-color: #393e49;
+  background: #1a1d23;
+  color: inherit;
+  overflow-wrap: anywhere;
 
-  button {
-    border: 1px solid rgba(187, 145, 65, 0.4);
-    border-radius: 7px;
-    padding: 7px 11px;
-    color: #f3e4be;
-    background: rgba(57, 46, 24, 0.7);
-    cursor: pointer;
-
-    &:hover {
-      border-color: #d4b36b;
-      background: rgba(100, 75, 25, 0.65);
-    }
-
-    &.number {
-      min-width: 38px;
-      font-size: 16px;
-    }
+  &:hover:not(:disabled) {
+    border-color: #646e80;
+    background: #2a303c;
   }
-}
-
-.dw-picker,
-.dw-custom {
-  margin-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  padding-top: 10px;
+  &[aria-expanded="true"],
+  &[aria-pressed="true"],
+  &.selected {
+    border-color: #61779a;
+    background: #29384d;
+    color: #eaf1ff;
+  }
+  &:disabled {
+    opacity: 0.48;
+  }
+  &.number {
+    min-width: 31px;
+    font-variant-numeric: tabular-nums;
+  }
+  svg {
+    flex: none;
+    font-size: 11px;
+    color: #bec6d4;
+  }
+  .thumbUp {
+    color: #70a8ff;
+  }
+  .thumbDown {
+    color: #f48087;
+  }
 }
 
 .dw-picker {
-  display: block;
+  margin: 7px 0 0 42px;
+  padding: 8px;
+  border: 1px solid #373c47;
+  border-radius: 3px;
+  background: #15181e;
 }
 
-.dw-picker-head {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  color: #ddd;
-  font-size: 13px;
+.dw-choice-list,
+.dw-phrase-options {
+  max-height: 160px;
+  overflow: auto;
+  padding: 3px;
+  margin: -3px;
+  scrollbar-color: #515969 #14161a;
 }
 
-.dw-choice-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 150px;
-  overflow-y: auto;
-
-  button {
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 6px;
-    padding: 5px 8px;
-    color: #ddd;
-    background: rgba(255, 255, 255, 0.05);
-    cursor: pointer;
-
-    &.selected {
-      color: #fff3cf;
-      border-color: #d4b36b;
-      background: rgba(124, 90, 25, 0.56);
-    }
-
-    span {
-      margin-left: 5px;
-      color: #9ee495;
-    }
-  }
-
-  &.roles {
-    max-height: 180px;
-  }
+.dw-choice-list span {
+  color: #bdd2f6;
+  font-size: 10px;
 }
 
-.dw-picker-actions,
-.dw-custom-actions,
-.dw-send-row,
-.dw-phrase-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-}
-
-.dw-picker-actions,
-.dw-custom-actions {
-  margin-top: 9px;
-}
-
-.dw-custom textarea,
-.dw-preset-add input {
-  box-sizing: border-box;
+.dw-custom input {
+  flex: 1 1 110px;
   width: 100%;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 7px;
-  padding: 8px 10px;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.35);
-  font-family: inherit;
-  font-size: 14px;
-  resize: vertical;
-}
+  min-width: 0;
+  min-height: 29px;
+  padding: 5px 7px;
+  border: 1px solid #505868;
+  border-radius: 3px;
+  background: #0e1014;
+  color: #f1f2f6;
+  font-size: 12px;
 
-.dw-picker-actions button,
-.dw-custom-actions button,
-.dw-phrase-actions button,
-.dw-send,
-.dw-preset-add button {
-  border: 1px solid rgba(187, 145, 65, 0.55);
-  border-radius: 7px;
-  padding: 7px 12px;
-  color: #281d08;
-  background: #d4b36b;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.45;
-    cursor: default;
-  }
-
-  &.ghost {
-    color: #ddd;
-    background: transparent;
-  }
-}
-
-.dw-send-row {
-  margin-top: 11px;
-  min-height: 34px;
-
-  > span {
-    margin-right: auto;
-    color: #999;
-    font-size: 12px;
-  }
-}
-
-.dw-send {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 20px;
-}
-
-.dw-preset-add {
-  display: flex;
-  gap: 6px;
-
-  button {
-    flex: 0 0 36px;
-    padding: 0;
-  }
-}
-
-.dw-presets {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  max-height: 230px;
-  overflow-y: auto;
-  margin-top: 9px;
-
-  button {
-    display: flex;
-    gap: 7px;
-    align-items: flex-start;
-    width: 100%;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 7px;
-    padding: 7px 9px;
-    color: #e9dfc7;
-    text-align: left;
-    background: rgba(255, 255, 255, 0.04);
-    cursor: pointer;
-
-    span {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
-
-    &.deleting {
-      color: #ffc0b8;
-      border-color: rgba(200, 70, 60, 0.55);
-    }
+  &::placeholder {
+    color: #a1a7b3;
   }
 }
 
 .dw-phrases-section {
-  margin-bottom: 0;
+  padding: 0 var(--dw-inset) 8px;
+  font-size: 12px;
+
+  summary {
+    width: fit-content;
+    padding: 3px 0;
+    color: var(--dw-muted);
+    cursor: pointer;
+
+    &:hover {
+      color: #f0f1f4;
+    }
+  }
+}
+
+.dw-phrase-content {
+  padding: 8px 0 4px;
 }
 
 .dw-phrase-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 
   button {
-    border: 1px solid rgba(255, 255, 255, 0.13);
-    border-radius: 7px;
-    padding: 7px 9px;
-    color: #dfd5bd;
+    justify-content: flex-start;
     text-align: left;
-    background: rgba(255, 255, 255, 0.04);
-    cursor: pointer;
-
-    &:hover {
-      border-color: rgba(187, 145, 65, 0.6);
-    }
   }
 }
 
-.dw-phrase-line {
+.dw-phrase-line,
+.dw-phrase-options,
+.dw-phrase-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  border-radius: 8px;
-  padding: 10px;
-  background: rgba(255, 255, 255, 0.05);
-  line-height: 1.9;
+  gap: 5px;
+}
 
-  button {
-    border: 1px solid rgba(187, 145, 65, 0.45);
-    border-radius: 6px;
-    padding: 2px 7px;
-    color: #e6d2a4;
-    background: transparent;
-    cursor: pointer;
+.dw-phrase-line {
+  padding: 8px;
+  border: 1px solid var(--dw-line);
+  border-radius: 3px;
+  background: #121419;
 
-    &.active {
-      box-shadow: 0 0 0 2px rgba(187, 145, 65, 0.35);
-    }
-
-    &.filled {
-      color: #fff4d3;
-      background: rgba(111, 84, 29, 0.38);
-    }
-
-    &.optional {
-      border-style: dashed;
-    }
+  .filled {
+    background: #272e3c;
+  }
+  .active {
+    border-color: #97b5e3;
+  }
+  .optional {
+    border-style: dashed;
   }
 }
 
 .dw-phrase-options {
-  margin-top: 9px;
-  max-height: 160px;
-  overflow-y: auto;
-
-  button {
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 6px;
-    padding: 5px 8px;
-    color: #ddd;
-    background: rgba(255, 255, 255, 0.045);
-    cursor: pointer;
-
-    &.selected {
-      color: #fff3cf;
-      border-color: #d4b36b;
-      background: rgba(124, 90, 25, 0.56);
-    }
-
-    &.ghost {
-      background: transparent;
-    }
-  }
+  margin-top: 5px;
 }
-
 .dw-phrase-actions {
-  margin-top: 9px;
+  justify-content: space-between;
+  margin-top: 8px;
 
   span {
-    margin-right: auto;
-    color: #cfc3a7;
+    color: #c3c9d5;
     overflow-wrap: anywhere;
   }
 }
 
-@media (max-width: 760px) {
-  .dw-panel {
-    width: 92vw;
-    max-height: 84vh;
-    padding: 2px 2px 9px;
+@container dw-panel (max-width: 550px) {
+  .dw-compose,
+  .dw-story,
+  .dw-context,
+  .dw-phrases-section {
+    --dw-inset: 12px;
   }
-
-  .dw-head {
-    padding-right: 38px;
-
-    h3 {
-      font-size: 20px;
-    }
-  }
-
   .dw-grid,
   .dw-phrase-list {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+  .dw-story {
+    border-left: 0;
+    border-top: 1px solid var(--dw-line);
+  }
+  .dw-picker {
+    margin-left: 0;
+  }
+}
 
-  .dw-history {
-    max-height: 190px;
+@media (prefers-reduced-motion: reduce) {
+  .dw-panel button,
+  .dw-panel input {
+    transition: none;
+  }
+  .dw-panel button:not(:disabled):active {
+    transform: none;
   }
 }
 </style>
