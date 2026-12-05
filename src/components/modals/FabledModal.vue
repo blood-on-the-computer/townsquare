@@ -70,15 +70,28 @@ export default {
 <style scoped lang="scss">
 @import "../../vars.scss";
 
-ul.tokens li {
-  border-radius: 50%;
-  // width: 120px;
-  margin: 0.5%;
-  transition: transform 500ms ease;
+// 传奇角色网格是 .modal（overflow-y:auto）里滚动的内容。
+// token 悬停会 scale(1.2)、能力浮层又是绝对定位，会瞬间把可滚动高度撑大，
+// 滚动条出现/消失导致内容左右跳。这里固定预留滚动条槽位，避免抖动。
+:deep(.modal) {
+  scrollbar-gutter: stable;
+}
 
-  &:hover {
-    transform: scale(1.2);
-    z-index: 10;
+ul.tokens {
+  // 给 hover 缩放留出空间，减少触碰到滚动边界
+  padding: 14px 16px;
+  box-sizing: border-box;
+
+  li {
+    border-radius: 50%;
+    // width: 120px;
+    margin: 0.5%;
+    transition: transform 500ms ease;
+
+    &:hover {
+      transform: scale(1.2);
+      z-index: 10;
+    }
   }
 }
 </style>
