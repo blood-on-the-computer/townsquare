@@ -18,11 +18,18 @@
       </li>
     </ul>
     <ul class="reveal" v-if="Object.keys(displayRole).length !== 0">
-      <Token :role="displayRole" :show-corner="false" :style="revealStyle" />
+      <Token
+        :role="isTeamReveal ? teamPlaceholderRole : displayRole"
+        :show-corner="false"
+        :style="revealStyle"
+      />
     </ul>
     <div class="multiple">
       <span v-if="Object.keys(displayRole).length === 0">
-        <span v-if="drawnRoles.length !== nonTravelerLength">请为{{ drawingIndex+1 + nextConsecutiveTravelerNumber }}号抽取身份</span>
+        <span v-if="drawnRoles.length !== nonTravelerLength">
+          <template v-if="currentSeatNumber">请为{{ currentSeatNumber }}号抽取身份</template>
+          <template v-else>抽牌完成，请点下方分配</template>
+        </span>
       </span>
       <span v-else>请点击确认后交给
         <span v-if="drawnRoles.length === nonTravelerLength">说书人</span>
@@ -112,19 +119,53 @@ export default {
     nonTravelerLength() {
       return this.players.filter(player => player.role.team !== "traveler").length;
     },
-    nextConsecutiveTravelerNumber() {
-      let count = 0;
-      const start = Math.max(0, this.drawingIndex || 0);
-      for (let i = start; i < this.players.length; i++) {
-        const player = this.players[i];
-        if (!player) break;
-        if (player.role && player.role.team === 'traveler') {
-          count++;
-        } else {
-          break;
-        }
+    drawConfig() {
+      return this.session.drawConfig || {};
+    },
+    isTeamReveal() {
+      return this.drawConfig.reveal === "team";
+    },
+    // 按配置的起始座位/方向，得到设备传递的座位下标顺序（跳过旅行者）
+    seatOrder() {
+      const players = this.players || [];
+      const n = players.length;
+      if (!n) return [];
+      const cfg = this.drawConfig;
+      const start = Math.min(Math.max((Number(cfg.firstSeat) || 1) - 1, 0), n - 1);
+      const dir = cfg.direction === "desc" ? -1 : 1;
+      const list = [];
+      for (let k = 0; k < n; k++) {
+        const idx = dir === 1 ? (start + k) % n : ((start - k) % n + n) % n;
+        const player = players[idx];
+        if (player && player.role && player.role.team === "traveler") continue;
+        list.push(idx);
       }
-      return count;
+      return list;
+    },
+    currentSeatNumber() {
+      const idx = this.seatOrder[this.orderPos];
+      return idx === undefined ? null : idx + 1;
+    },
+    // 「只给阵营」亮牌用：把阵营映射到 roles.json 里已有的占位角色（镇民/外来者/爪牙/恶魔/旅行者）
+    teamPlaceholderRole() {
+      const map = {
+        townsfolk: "townsfolks",
+        outsider: "outsiders",
+        minion: "minions",
+        demon: "demons",
+        traveler: "travelers",
+      };
+      const team = this.displayRole && this.displayRole.team;
+      const id = map[team] || map.townsfolk;
+      const fallback = {
+        id,
+        name: this.teamLabel(team),
+        team,
+        ability: "",
+      };
+      const rolesGetter = this.$store.getters.rolesJSONbyId;
+      const role = rolesGetter && rolesGetter.get ? rolesGetter.get(id) : null;
+      return role || fallback;
     },
     ...mapState(["modals", "session"]),
     ...mapState("players", ["players"]),
@@ -133,7 +174,9 @@ export default {
   data() {
     return {
       displayRole: {},
-      drawingIndex: 0,
+      orderPos: 0,
+      seatRoleMap: {},
+      lockedSeatRoles: {},
       drawnRoles: [],
       windowWidth: window.innerWidth,
       windowHeight: window.innerHeight
@@ -141,22 +184,17 @@ export default {
   },
   mounted(){
     window.addEventListener("resize", this.handleResize);
-    this.drawingIndex = Math.max(0, this.players.findIndex(player => player.role && player.role.team !== 'traveler'))
+    this.resetDrawSession();
   },
   beforeDestroy(){
     window.removeEventListener("resize", this.handleResize);
   },
   watch: {
     // 本组件在页面加载时即挂载，那时座位上可能还没有玩家或角色；
-    // 打开抽取窗口时重新定位起始座位并清空临时状态（原版缺此逻辑会导致越界/错位）
+    // 打开抽取窗口时重新定位起始座位并清空临时状态。
     "modals.draw"(isOpen) {
       if (!isOpen) return;
-      this.displayRole = {};
-      this.drawnRoles = [];
-      this.drawingIndex = Math.max(
-        0,
-        this.players.findIndex(player => player.role && player.role.team !== "traveler")
-      );
+      this.resetDrawSession();
     }
   },
   methods: {
@@ -164,36 +202,87 @@ export default {
       this.windowWidth = window.innerWidth;
       this.windowHeight = window.innerHeight;
     },
+    resetDrawSession() {
+      this.displayRole = {};
+      this.orderPos = 0;
+      this.seatRoleMap = {};
+      this.drawnRoles = [];
+      // 按魔典锁定：优先用各座位现有角色；若还没配好角色，则用角色池按非旅行者座位顺序锁定
+      const players = this.players || [];
+      const nonTrav = players
+        .map((player, index) => index)
+        .filter(index => players[index].role && players[index].role.team !== "traveler");
+      const allAssigned = nonTrav.length > 0 && nonTrav.every(index => players[index].role.id);
+      const pool = (this.session.drawRoles || []).slice();
+      this.lockedSeatRoles = {};
+      if (!allAssigned) {
+        nonTrav.forEach((seat, rank) => {
+          if (pool[rank]) this.lockedSeatRoles[seat] = pool[rank];
+        });
+      }
+    },
+    teamLabel(team) {
+      const names = this.$store.state.teamsNames || {};
+      return names[team] || {
+        townsfolk: "镇民",
+        outsider: "外来者",
+        minion: "爪牙",
+        demon: "恶魔",
+        traveler: "旅行者",
+      }[team] || team;
+    },
     storeRole(role) {
-      if (Object.keys(this.displayRole).length > 0) this.displayRole = {};
+      if (Object.keys(this.displayRole).length > 0) return;
+      const seat = this.seatOrder[this.orderPos];
+      if (seat === undefined) return;
       const index = this.session.drawRoles.indexOf(role);
       if (index < 0) return;
-      this.displayRole = this.session.drawRoles.splice(index, 1)[0];
-      this.drawnRoles.push(this.displayRole);
+      const card = this.session.drawRoles.splice(index, 1)[0];
+      // 按魔典锁定：无论抽到哪张牌，该座位显示/获得的是魔典里原本配好的角色
+      let revealRole = card;
+      if (this.drawConfig.mode === "locked") {
+        let preset = this.players[seat] && this.players[seat].role;
+        if ((!preset || !preset.id) && this.lockedSeatRoles[seat]) {
+          preset = this.lockedSeatRoles[seat];
+        }
+        if (preset && preset.id) revealRole = preset;
+      }
+      this.displayRole = revealRole;
+      this.drawnRoles.push(revealRole);
+      this.seatRoleMap = { ...this.seatRoleMap, [seat]: revealRole };
     },
     nextRole() {
       this.displayRole = {};
-      this.drawingIndex = this.drawingIndex + 1;
-      while (this.drawingIndex < this.players.length && this.players[this.drawingIndex] && this.players[this.drawingIndex].role && this.players[this.drawingIndex].role.team === 'traveler') this.drawingIndex = this.drawingIndex + 1;
+      this.orderPos += 1;
     },
     finishDraw() {
-      const drawnRoles = [...this.drawnRoles, ...this.session.drawRoles];
-      // 线下发牌也是新的一局：统一走 newGame 复位。
-      // newGame 会跳过旅行者、按座位顺序调用 pickRole，这里依次把抽到的角色发下去。
-      let i = 0;
-      this.$store.dispatch("dealGrimoireRoles", {
-        pickRole: player => {
-          const role = drawnRoles[i];
-          i++;
-          return role || player.role;
-        }
-      });
+      if (this.drawConfig.mode === "locked") {
+        // 按魔典锁定：优先保持座位现有角色；若用角色池锁定，则按锁定映射发牌
+        const hasLockedMap = Object.keys(this.lockedSeatRoles).length > 0;
+        this.$store.dispatch(
+          "dealGrimoireRoles",
+          hasLockedMap
+            ? { pickRole: (player, idx) => this.lockedSeatRoles[idx] || player.role }
+            : {}
+        );
+      } else {
+        // 随机抽牌：已抽到的按座位记录；没抽完的按传递顺序补齐剩余角色
+        const remaining = [...this.session.drawRoles];
+        const seatRole = { ...this.seatRoleMap };
+        let ri = 0;
+        this.seatOrder.forEach(idx => {
+          if (!seatRole[idx] && ri < remaining.length) {
+            seatRole[idx] = remaining[ri++];
+          }
+        });
+        this.$store.dispatch("dealGrimoireRoles", {
+          pickRole: (player, idx) => seatRole[idx] || player.role
+        });
+      }
       this.close();
     },
     close() {
-      this.displayRole = {};
-      this.drawingIndex = 0;
-      this.drawnRoles = [];
+      this.resetDrawSession();
       this.$store.commit("session/setDrawRoles", []);
       this.toggleModal("draw");
     },

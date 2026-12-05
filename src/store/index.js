@@ -151,6 +151,7 @@ export default new Vuex.Store({
       role: false,
       roles: false,
       draw: false,
+      drawConfig: false,
       blindDraw: false,
       scriptLibrary: false,
       voteHistory: false,

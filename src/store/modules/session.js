@@ -93,6 +93,9 @@ const state = () => ({
   inputRejecter: null,
   bootlegger: "",
   drawRoles: [],
+  // 线下抽取配置：抽到的人看到什么(reveal: full/team)、怎么发(mode: shuffle/locked)、
+  // 传递方向(direction: asc/desc)、第一个抽的座位(firstSeat: 1-based)
+  drawConfig: { reveal: "full", mode: "shuffle", direction: "asc", firstSeat: 1 },
   // 盲抽角色：一场盲抽的状态。说书人开启后所有落座玩家全屏看到牌堆，先点先得。
   // blindDrawActive: 是否正在进行盲抽（为 true 时玩家端强制全屏弹窗）
   blindDrawActive: false,
@@ -203,6 +206,9 @@ const mutations = {
   setDrawRoles(state, roles){
     if (!Array.isArray(roles)) return;
     state.drawRoles = [...roles];
+  },
+  setDrawConfig(state, config){
+    state.drawConfig = Object.assign({ reveal: "full", mode: "shuffle", direction: "asc", firstSeat: 1 }, config || {});
   },
   // 盲抽角色
   setBlindDrawActive(state, val){

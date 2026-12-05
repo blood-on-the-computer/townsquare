@@ -1114,8 +1114,8 @@ export default {
       });
       return map;
     },
-    /** 把已选角色打乱成待分配数组（重复角色按数量展开） */
-    buildShuffledRoles() {
+    /** 把已选角色展开成待分配数组（重复角色按数量展开；不洗牌） */
+    buildRolePool() {
       const coverMap = this.coverMap();
       const list = [];
       Object.values(this.roleSelection).forEach(roles => {
@@ -1139,7 +1139,11 @@ export default {
           for (let i = 0; i < count; i++) list.push(card);
         });
       });
-      return list
+      return list;
+    },
+    /** 把已选角色打乱成待分配数组 */
+    buildShuffledRoles() {
+      return this.buildRolePool()
         .map(a => [Math.random(), a])
         .sort((a, b) => a[0] - b[0])
         .map(a => a[1]);
@@ -1167,11 +1171,10 @@ export default {
     },
     drawRoles() {
       if (!this.canAssign) return;
-      // generate list of selected roles and randomize it
-      const roles = this.buildShuffledRoles();
-      this.$store.commit("session/setDrawRoles", roles);
+      // 先把“原始角色池”（未洗牌）交给配置弹窗，洗牌/锁定等由配置决定
+      this.$store.commit("session/setDrawRoles", this.buildRolePool());
       this.$store.commit("toggleModal", "roles");
-      this.$store.commit("toggleModal", "draw");
+      this.$store.commit("toggleModal", "drawConfig");
     },
     ...mapMutations(["toggleModal"])
   },

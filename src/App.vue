@@ -36,6 +36,7 @@
     <FabledModal />
     <RolesModal />
     <DrawModal />
+    <DrawConfigModal />
     <BlindDrawModal />
     <ReferenceModal />
     <NightOrderModal />
@@ -68,6 +69,7 @@ import Menu from "./components/Menu";
 import ImageCropper from "./components/ImageCropper";
 import RolesModal from "./components/modals/RolesModal";
 import DrawModal from "./components/modals/DrawModal";
+import DrawConfigModal from "./components/modals/DrawConfigModal";
 import BlindDrawModal from "./components/modals/BlindDrawModal";
 import EditionModal from "./components/modals/EditionModal";
 import ScriptLibraryModal from "./components/modals/ScriptLibraryModal";
@@ -107,6 +109,7 @@ export default {
     ScriptLibraryModal,
     RolesModal,
     DrawModal,
+    DrawConfigModal,
     BlindDrawModal,
     InputModal,
     GroupChatModal,
