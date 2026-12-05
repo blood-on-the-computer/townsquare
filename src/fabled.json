@@ -400,5 +400,18 @@
     "edition": "custom",
     "image": "https://patchwiki.biligame.com/images/jbzlbwgwjcygf/5/57/6t9vd6312vl1dwivl1hk2nmb2wjqvyg.png",
     "ability": "会有一副搞笑眼镜。\n当玩家戴着搞笑眼镜的时候，只能用说书人指定的一种语言说话（外语、方言），但投票算作两票。\n如果违反规则，搞笑眼镜会被转移。"
+  },
+  {
+    "id": "fangxinrourenzhengdashi",
+    "firstNight": 0,
+    "otherNight": 0,
+    "firstNightReminder": "",
+    "otherNightReminder": "",
+    "reminders": ["检疫合格"],
+    "setup": false,
+    "name": "放心肉认证大师",
+    "team": "fabled",
+    "edition": "custom",
+    "ability": "游戏结束后，说书人为落败阵营负最大责任的玩家盖【检疫合格】章。"
   }
 ]
