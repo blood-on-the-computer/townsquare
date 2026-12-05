@@ -1,7 +1,17 @@
 <template>
   <section class="wake-history-section">
-    <h4>交流记录</h4>
-    <div class="wake-history" ref="history" aria-live="polite">
+    <header>
+      <h4>唤醒记录</h4>
+      <small>{{ entries.length }} 条 · 最新在前</small>
+    </header>
+    <div
+      class="wake-history"
+      ref="history"
+      aria-live="polite"
+      tabindex="0"
+      role="region"
+      aria-label="唤醒记录"
+    >
       <p v-if="!entries.length" class="empty">还没有消息记录。</p>
       <article
         v-for="entry in entries"
@@ -51,7 +61,8 @@ export default {
       });
       return entries.sort(
         (a, b) =>
-          (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0),
+          (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) ||
+          Number(!!b.isReply) - Number(!!a.isReply),
       );
     },
   },
@@ -59,17 +70,17 @@ export default {
     entries: {
       deep: true,
       handler() {
-        this.$nextTick(this.scrollBottom);
+        this.$nextTick(this.scrollToLatest);
       },
     },
   },
   mounted() {
-    this.scrollBottom();
+    this.scrollToLatest();
   },
   methods: {
-    scrollBottom() {
+    scrollToLatest() {
       const box = this.$refs.history;
-      if (box) box.scrollTop = box.scrollHeight;
+      if (box) box.scrollTop = 0;
     },
     formatTime(value) {
       const date = new Date(value);
@@ -96,50 +107,69 @@ export default {
 </script>
 <style scoped lang="scss">
 .wake-history-section {
-  margin: 10px 0 14px;
+  margin: 0;
+  min-width: 0;
+  padding: 10px 14px;
+  border-top: 1px solid #383b44;
+  text-align: left;
+  color: #e4e7ed;
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
   h4 {
-    margin: 0 0 8px;
-    color: #e1c17b;
+    margin: 0;
+    font-family: inherit;
+    font-weight: 650;
+    font-size: 14px;
+    line-height: 1.5;
+    color: inherit;
+  }
+  header small {
+    font-size: 11px;
+    color: #a8afba;
   }
 }
 .wake-history {
-  height: 200px;
-  max-height: 28vh;
-  min-height: 90px;
+  max-height: min(26vh, 185px);
+  margin-top: 5px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 9px;
-  border: 1px solid rgba(187, 145, 65, 0.35);
-  border-radius: 9px;
-  background: rgba(0, 0, 0, 0.3);
   article {
-    padding: 8px 10px;
-    margin-bottom: 7px;
-    border-radius: 7px;
-    background: rgba(137, 105, 45, 0.14);
-  }
-  article.reply {
-    background: rgba(50, 100, 70, 0.16);
+    padding: 6px 2px;
+    border-top: 1px solid #35383f;
   }
   .meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 5px 12px;
-    color: #baa77c;
-    font-size: 12px;
+    align-items: baseline;
+    gap: 2px 8px;
+    color: #adb6c4;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .meta b {
+    order: -1;
+    color: #dce2ed;
+  }
+  .reply .meta b {
+    color: #b8d2c2;
   }
   p {
+    margin: 2px 0 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    margin: 6px 0;
-    line-height: 1.5;
+    font-size: 14px;
+    line-height: 1.4;
   }
   small {
     color: #ffb2a8;
   }
   .empty {
-    color: #999;
-    text-align: center;
+    color: #aab1bc;
+    font-size: 12px;
   }
 }
 </style>

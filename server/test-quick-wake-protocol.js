@@ -78,7 +78,9 @@ function ok(name, condition) {
   const presence = await frame(
     host,
     "quickWakePresence",
-    (p) => Array.isArray(p.playerIds) && p.playerIds.includes("p1"),
+    (p) =>
+      Array.isArray(p.playerIds) &&
+      ["p1", "other"].every((id) => p.playerIds.includes(id)),
   );
   ok(
     "玩家上线后说书人即时收到 presence（含在线玩家）",

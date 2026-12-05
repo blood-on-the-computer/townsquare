@@ -12,9 +12,22 @@ function load(relative, bindings = {}) {
   let source = fs.readFileSync(path.join(__dirname, "..", relative), "utf8");
   if (relative.endsWith(".vue"))
     source = source.split("<script>")[1].split("</script>")[0];
+  const icons = {};
+  source = source.replace(
+    /import\s*\{([^{}]+)\}\s*from\s*["']@fortawesome\/free-solid-svg-icons["'];?/g,
+    (_, names) => {
+      const library = require("@fortawesome/free-solid-svg-icons");
+      for (const key of names
+        .split(",")
+        .map((name) => name.trim())
+        .filter(Boolean))
+        icons[key] = library[key];
+      return "";
+    },
+  );
   source = source.replace(/import\s+[\s\S]*?\s+from\s+["'][^"']+["'];?/g, "");
   source = source.replace("export default", "return");
-  const values = { ...logic, ...bindings };
+  const values = { ...logic, ...icons, ...bindings };
   return Function(...Object.keys(values), source)(...Object.values(values));
 }
 const wakeModule = load("src/store/modules/quickWake.js");
@@ -183,6 +196,8 @@ test("填空短语的数字零满足必填条件", () => {
     mapState: () => ({}),
     Modal: {},
     WakeHistory: {},
+    WakePresetMenu: {},
+    StoryWakePhrases: {},
     QUICK_PHRASES: [],
     ALIGN_LABEL: {},
     isSlot: () => false,
@@ -277,7 +292,7 @@ test("强制回复的全局同名关闭、背景关闭、其他弹窗均被阻�
   modal.close();
   assert.strictEqual(emits, 0);
 });
-test("双方历史将消息和回复按各自发送时间/阶段排序", () => {
+test("双方历史将消息和回复按各自发送时间倒序显示并保留阶段", () => {
   const component = load("src/components/modals/WakeHistory.vue");
   const entries = component.computed.entries.call({
     messages: [
@@ -298,9 +313,29 @@ test("双方历史将消息和回复按各自发送时间/阶段排序", () => {
   });
   assert.deepStrictEqual(
     entries.map((e) => e.content),
-    ["第一条", "第二条", "回复"],
+    ["回复", "第二条", "第一条"],
   );
-  assert.strictEqual(entries[2].phase.label, "第1个白天");
+  assert.strictEqual(entries[0].phase.label, "第1个白天");
+  assert.strictEqual(entries[2].phase.label, "第1夜");
+});
+test("预设编辑复用原有存储，去除首尾空白且不覆盖同名项", () => {
+  const storage = storageFor();
+  const store = storeFor(storage);
+  const Menu = Vue.extend(load("src/components/modals/WakePresetMenu.vue"));
+  const menu = new Menu({ store });
+  store.commit("quickWake/addPreset", "旧短语");
+  store.commit("quickWake/addPreset", "保留");
+  menu.edit(0);
+  menu.draft = " 保留 ";
+  menu.save();
+  assert.deepStrictEqual(Array.from(menu.presets), ["旧短语", "保留"]);
+  menu.draft = " 新短语 ";
+  menu.save();
+  assert.deepStrictEqual(
+    Array.from(storeFor(storage).state.quickWake.presets),
+    ["新短语", "保留"],
+  );
+  menu.$destroy();
 });
 test("新增Vue模板可编译（不替代浏览器视觉验收）", () => {
   const compiler = require("vue-template-compiler");
@@ -308,6 +343,8 @@ test("新增Vue模板可编译（不替代浏览器视觉验收）", () => {
     "PlayerWakeModal",
     "DirectedWakeModal",
     "WakeHistory",
+    "WakePresetMenu",
+    "StoryWakePhrases",
     "Modal",
   ]) {
     const source = fs.readFileSync(
@@ -369,7 +406,11 @@ test("玩家角色选择器只读取剧本，Esc只返回子选择器", () => {
     mapState: () => ({}),
     Modal: {},
     WakeHistory: {},
+    WakePresetMenu: {},
   });
+  const options = component.data();
+  assert.deepStrictEqual(options.quickReplies, ["了解", "是", "否"]);
+  assert.deepStrictEqual(options.pickers.map((item) => item.label), ["玩家", "角色", "自定义", "预设"]);
   const roles = component.computed.selectableRoles.call({
     roles: new Map([
       [
