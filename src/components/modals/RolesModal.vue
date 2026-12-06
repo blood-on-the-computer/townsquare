@@ -40,13 +40,20 @@
       </li>
       <li
         v-for="role in teamRoles"
-        :class="[role.team, role.selected ? 'selected' : '', role.coverOf && !role.selected ? 'is-cover' : '']"
-        :key="role.id"
-        @click="toggleRole(role)"
+        :class="[role.team, role.selected ? 'selected' : '', role.coverOf && !role.selected ? 'is-cover' : '', pendingReal === role ? 'is-pending-real' : '']"
+        :key="role._uid || role.id"
+        @click="onRoleClick(role)"
         :style="tokenWidth"
       >
         <Token :role="role" :tag="setupTag(role)" :tag-title="setupTagTitle(role)" />
         <font-awesome-icon icon="exclamation-triangle" v-if="role.setup" />
+        <div class="cover-badge" v-if="role.coverOf && !role.selected">
+          <span
+            class="cover-icon"
+            :style="{ backgroundImage: `url(${coverIconUrl(role)})` }"
+          ></span>
+          <span class="cover-text">伪装牌</span>
+        </div>
         <div class="buttons" v-if="allowMultiple">
           <font-awesome-icon
             icon="minus-circle"
@@ -61,16 +68,16 @@
       </li>
     </ul>
 
-    <!-- 按所选角色的设置调整能力，一键重算四个阵营的目标人数 -->
-    <div class="setupAdapt" v-if="hasAdjustment">
+    <!-- 为角色挑选认知覆盖（真牌 + 伪装牌） -->
+    <div class="setupAdapt">
       <button
-        class="adapt"
-        @click="applySetupAdjustment"
-        :title="setupPreview ? `按所选角色的调整结算，建议配比 ${setupPreview}` : '按所选角色的设置调整能力重算四个阵营的目标人数'"
+        class="adapt perception-pick"
+        :class="{ active: perceptionPicking }"
+        @click="togglePerceptionMode"
+        :title="perceptionPicking ? '再次点击取消配对' : '点击进入后：先点一个真牌角色，再点一个角色作为它的伪装牌'"
       >
-        <font-awesome-icon icon="sliders-h" />
-        适应配置调整
-        <small v-if="setupPreview">{{ setupPreview }}</small>
+        <font-awesome-icon icon="hat-wizard" />
+        {{ perceptionButtonText }}
       </button>
     </div>
 
@@ -162,6 +169,7 @@ import {
   computeTargets,
   compositionText
 } from "./../../logic/setup";
+import { roleIconUrl } from "./../../logic/roleIcon";
 import { mapGetters, mapMutations, mapState } from "vuex";
 
 const randomElement = arr => arr[Math.floor(Math.random() * arr.length)];
@@ -189,7 +197,14 @@ export default {
       windowWidth: window.innerWidth,
       windowHeight: window.innerHeight,
       // 分配前是否允许"复盘视角"直接分配（原按钮语义保留）
-      allowReview: true
+      allowReview: true,
+      // ── 认知覆盖（伪装牌）手动配对 ──
+      // 是否处于"先点真牌、再点伪装牌"的配对模式
+      perceptionPicking: false,
+      // 模式里已点选、正在等待配伪装牌的真牌角色
+      pendingReal: null,
+      // 已被手动配对过的真牌 id（避免技能自动补伪装牌时重复）
+      manualPerceived: {}
     };
   },
   computed: {
@@ -292,6 +307,13 @@ export default {
       });
       return res.ok ? compositionText(res.targets) : "";
     },
+    /** 「为角色挑选认知覆盖」按钮文案（随模式/已选真牌变化） */
+    perceptionButtonText: function() {
+      if (!this.perceptionPicking) return "为角色挑选认知覆盖";
+      return this.pendingReal
+        ? `再点一个角色作为「${this.pendingReal.name}」的伪装牌（点按钮取消）`
+        : "请点一个角色作为真牌（点按钮取消）";
+    },
     tokenWidth() {
       /*
        * 源码是 `width = 0.06 * 窗口宽；>=80 用 6vw，否则 80px`。
@@ -302,7 +324,7 @@ export default {
        */
       return "width: clamp(56px, 14vw, 86px)";
     },
-    ...mapState(["roles", "modals", "session"]),
+    ...mapState(["roles", "modals", "session", "grimoire"]),
     ...mapState("players", ["players"]),
     ...mapGetters({ nonTravelers: "players/nonTravelers" })
   },
@@ -325,6 +347,126 @@ export default {
         this.onRoleAdded(role);
       }
       if (role.detached) this.$delete(role, "detached");
+    },
+    // ─────────────── 认知覆盖（伪装牌）手动配对 ───────────────
+    /** 角色点击入口：配对模式下走"真牌→伪装牌"流程，否则是普通勾选 */
+    onRoleClick(role) {
+      if (!this.perceptionPicking) return this.toggleRole(role);
+      // 伪装牌不能被当成「真牌」；但可以当作「伪装牌」来选（沿用它的角色 id）
+      if (!this.pendingReal && role.coverOf && !role.selected) {
+        this.$root.$emit("notify", "这是一张伪装牌，请点一个正常角色作为「真牌」。", "err");
+        return;
+      }
+      if (!this.pendingReal) this.pickAsReal(role);
+      else this.pickAsDisguise(role);
+    },
+    /** 进入 / 退出认知覆盖配对模式 */
+    togglePerceptionMode() {
+      if (this.perceptionPicking) {
+        this.perceptionPicking = false;
+        this.pendingReal = null;
+        this.$root.$emit("notify", "已退出认知覆盖配对。", "ok");
+        return;
+      }
+      this.perceptionPicking = true;
+      this.pendingReal = null;
+      this.$root.$emit(
+        "notify",
+        "认知覆盖配对：先点一个角色作为「真牌」（它会出场），再点一个角色作为它的「伪装牌」。",
+        "ok"
+      );
+    },
+    /** 第一步：点选真牌 —— 让它出场并记为等待配伪装牌 */
+    pickAsReal(role) {
+      if (!role.selected) {
+        this.makeRoomFor(role);
+        role.selected = 1;
+        if (role.coverOf) this.$delete(role, "coverOf");
+        // 结算它自身的设置调整；伪装牌逻辑在配对模式下已被 onRoleAdded 的守卫跳过
+        this.onRoleAdded(role);
+      }
+      this.pendingReal = role;
+      this.$root.$emit(
+        "notify",
+        `已选「${role.name}」作为真牌，再点一个角色作为它的「伪装牌」。`,
+        "ok"
+      );
+    },
+    /** 第二步：点选伪装牌 —— 记住这层关系（coverOf 指向真牌）并退出模式 */
+    pickAsDisguise(disguiseRole) {
+      const real = this.pendingReal;
+      if (!real) return;
+      const card = this.ensurePerceptionCover(real, disguiseRole);
+      this.perceptionPicking = false;
+      this.pendingReal = null;
+      if (!card) return; // 配满了，ensurePerceptionCover 已提示
+      this.$set(this.manualPerceived, String(real.id), true);
+      const where =
+        card && card._coverClone
+          ? `（「${disguiseRole.name}」已在场，已复制一张同名牌作为伪装牌）`
+          : "";
+      this.$root.$emit(
+        "notify",
+        `「${real.name}」的伪装牌是「${disguiseRole.name}」${where}；发牌后该座位会挂「是${real.name}」的 token。`,
+        "ok"
+      );
+    },
+    /**
+     * 确保某张伪装牌存在并被记住：
+     * 优先复用阵营里一张未上场的同名牌；若该角色已经出场（没有空闲牌），就复制一张同名牌当伪装牌。
+     * 伪装牌上写 coverOf = 真牌，发牌时据此换成这张脸并挂「是真牌」token。
+     */
+    ensurePerceptionCover(real, disguiseRole) {
+      const team = disguiseRole.team;
+      if (!this.roleSelection[team]) this.$set(this.roleSelection, team, []);
+      const list = this.roleSelection[team];
+      // 这个真牌当前已经配了几个伪装牌？（一个副本配一个）
+      let existing = 0;
+      Object.values(this.roleSelection).forEach(roles => {
+        (roles || []).forEach(r => {
+          if (r.coverOf && String(r.coverOf.id) === String(real.id)) existing++;
+        });
+      });
+      if (existing >= (real.selected || 0)) {
+        this.$root.$emit(
+          "notify",
+          `「${real.name}」一共 ${real.selected || 0} 张，已经配了 ${existing} 个伪装牌，配不下了。`,
+          "err"
+        );
+        return null;
+      }
+      let card = list.find(
+        r =>
+          String(r.id) === String(disguiseRole.id) &&
+          !r.selected &&
+          !r.coverOf &&
+          !r.detached &&
+          !r._coverClone
+      );
+      if (!card) {
+        // 复制一张同名牌：两张同脸，一张是真正在场的真牌，一张是这局的伪装牌
+        card = Object.assign({}, disguiseRole, {
+          selected: 0,
+          _coverClone: true,
+          _uid: `cover_${disguiseRole.id}_${Date.now()}_${Math.random()
+            .toString(36)
+            .slice(2, 7)}`
+        });
+        this.$delete(card, "coverOf");
+        list.push(card);
+      }
+      this.$set(card, "coverOf", {
+        id: real.id,
+        name: real.name,
+        team: real.team,
+        image: real.image || ""
+      });
+      return card;
+    },
+    /** 伪装牌角标左侧：被认知覆盖的真牌图标 */
+    coverIconUrl(role) {
+      if (!role || !role.coverOf) return "";
+      return roleIconUrl(role.coverOf, this.grimoire);
     },
     /**
      * 加入新牌前先腾位置，保证「已选 / 目标」不会因为多点一张而失衡：
@@ -358,6 +500,7 @@ export default {
         if (removed.selected) {
           // 重复角色：只移走其中一张，这张牌还在场上
           tail = `（「${removed.name}」还剩 ${removed.selected} 张）`;
+          this.prunePerceptionCovers(removed);
         } else {
           // 这张牌彻底下场了：它那张伪装牌上的标记一起摘掉
           this.clearCoverOfRole(removed.id);
@@ -392,7 +535,32 @@ export default {
     removeDuplicate(role) {
       if (role.selected <= 0) return;
       role.selected--;
-      if (!role.selected) this.onRoleRemoved(role);
+      if (!role.selected) {
+        this.onRoleRemoved(role);
+        return;
+      }
+      // 张数减少后，超出张数的伪装牌要清掉
+      this.prunePerceptionCovers(role);
+    },
+    /** 真牌张数减少后，把超出 selected 数量的伪装牌移除/摘标 */
+    prunePerceptionCovers(real) {
+      const found = [];
+      Object.keys(this.roleSelection).forEach(team => {
+        (this.roleSelection[team] || []).forEach(r => {
+          if (r.coverOf && String(r.coverOf.id) === String(real.id)) {
+            found.push({ r, team });
+          }
+        });
+      });
+      found.slice(real.selected || 0).forEach(({ r, team }) => {
+        if (r._coverClone) {
+          const list = this.roleSelection[team] || [];
+          const i = list.indexOf(r);
+          if (i >= 0) list.splice(i, 1);
+        } else {
+          this.$delete(r, "coverOf");
+        }
+      });
     },
     teamSelected(team) {
       const roles = this.roleSelection[team];
@@ -463,6 +631,8 @@ export default {
           if (!role.selected) {
             if (role.coverOf) this.$delete(role, "coverOf");
             this.clearCoverOfRole(role.id);
+          } else {
+            this.prunePerceptionCovers(role);
           }
           removed.push(role.name);
         }
@@ -663,6 +833,11 @@ export default {
         );
         return;
       }
+      // 配对模式下手动指定伪装牌，禁止按技能自动挑
+      if (this.perceptionPicking) {
+        if (report) this.$root.$emit("notify", `${report}。`, "ok");
+        return;
+      }
       const spec = perceptionOf(role);
       if (!spec) {
         if (report) this.$root.$emit("notify", `${report}。`, "ok");
@@ -695,6 +870,7 @@ export default {
     onRoleRemoved(role) {
       const spec = perceptionOf(role);
       this.clearCoverOfRole(role.id); // 顺手移除为它准备的伪装牌
+      if (this.manualPerceived) this.$delete(this.manualPerceived, String(role.id));
       if (role.coverOf) this.$delete(role, "coverOf");
       const report = this.applySetupEffect(role, -1);
       if (report) {
@@ -709,6 +885,8 @@ export default {
     },
     /** 给某个认知覆盖角色补一张伪装牌（已经打过标的跳过，避免重复点击时乱跳） */
     ensureCoverFor(item) {
+      // 已经被手动配对过伪装牌的真牌不再自动补
+      if (this.manualPerceived && this.manualPerceived[String(item.role.id)]) return null;
       const spec = item.spec;
       if (!spec || !spec.replaceWith || !spec.detach) return null;
       if (!item.role.selected) return null;
@@ -719,14 +897,17 @@ export default {
       if (already) return null;
       return this.assignCover(item);
     },
-    /** 某个认知覆盖角色下场后，把它那张伪装牌上的标记一起摘掉 */
+    /** 某个认知覆盖角色下场后，把它那张伪装牌上的标记一起摘掉（复制出来的伪装牌直接移除） */
     clearCoverOfRole(roleId) {
       Object.keys(this.roleSelection).forEach(team => {
-        (this.roleSelection[team] || []).forEach(role => {
+        const list = this.roleSelection[team] || [];
+        for (let i = list.length - 1; i >= 0; i--) {
+          const role = list[i];
           if (role.coverOf && String(role.coverOf.id) === String(roleId)) {
-            this.$delete(role, "coverOf");
+            if (role._coverClone) list.splice(i, 1);
+            else this.$delete(role, "coverOf");
           }
-        });
+        }
       });
     },
     /**
@@ -819,13 +1000,17 @@ export default {
         });
       });
     },
-    /** 清掉上一次留下的伪装牌标记（可只清某个阵营） */
+    /** 清掉上一次留下的伪装牌标记（可只清某个阵营；复制出来的伪装牌一并移除） */
     clearCoverMarks(onlyTeam) {
       const teams = onlyTeam ? [onlyTeam] : Object.keys(this.roleSelection);
       teams.forEach(team => {
-        (this.roleSelection[team] || []).forEach(role => {
-          if (role.coverOf) this.$delete(role, "coverOf");
-        });
+        const list = this.roleSelection[team] || [];
+        for (let i = list.length - 1; i >= 0; i--) {
+          const role = list[i];
+          if (!role.coverOf) continue;
+          if (role._coverClone) list.splice(i, 1);
+          else this.$delete(role, "coverOf");
+        }
       });
     },
     /**
@@ -861,6 +1046,8 @@ export default {
     },
     /** 给还没有伪装牌的认知覆盖角色补一张（只打标，不改人数）；不传 team 表示全部阵营 */
     ensureCovers(team) {
+      // 手动配对模式下不要按角色技能自动补伪装牌
+      if (this.perceptionPicking) return;
       this.perceptions
         .filter(item => item.spec.replaceWith && (!team || item.spec.replaceWith === team))
         .forEach(item => {
@@ -895,11 +1082,10 @@ export default {
       }
       return `${head}点「适应配置调整」后会按这个值同步左侧计数圈。`;
     },
-    /**
-     * 「适应配置调整」——分两步：
-     *   第一步 设置调整：只改人数，随机补齐缺的角色，缺省清零（卡扎力）的整队清掉；
-     *   第二步 认知覆盖：把自己的牌移出、按替换关系调人数，再随机挑一张伪装牌并打标。
-     */
+    /* 旧「适应配置调整」逻辑已停用（用户要求注释保留）——开始
+    // 「适应配置调整」——分两步：
+    //   第一步 设置调整：只改人数，随机补齐缺的角色，缺省清零（卡扎力）的整队清掉；
+    //   第二步 认知覆盖：把自己的牌移出、按替换关系调人数，再随机挑一张伪装牌并打标。
     applySetupAdjustment() {
       const picked = this.pickedRoles;
       if (!picked.length) {
@@ -1011,6 +1197,7 @@ export default {
         warnings.length ? "err" : "ok"
       );
     },
+    */ // 旧「适应配置调整」逻辑已停用——结束
     resetTargets() {
       const playerCount = Math.max(5, this.nonTravelers);
       const composition = this.game[playerCount - 5];
@@ -1033,6 +1220,7 @@ export default {
       this.resetTargets();
       this.clearCoverMarks();
       this.clearDetachedFlags();
+      this.manualPerceived = {};
       this.roleSelection = {};
       this.roles.forEach(role => {
         if (!this.roleSelection[role.team]) {
@@ -1102,13 +1290,15 @@ export default {
       this.ensureCovers();
       return notes;
     },
-    /** 认知覆盖角色 → 它拿在手上的那张伪装牌（没上场的牌） */
+    /** 认知覆盖角色 → 它拿在手上的伪装牌（可能有多张，按副本顺序；没上场的才算） */
     coverMap() {
       const map = {};
       Object.values(this.roleSelection).forEach(roles => {
         (roles || []).forEach(role => {
           if (role.coverOf && !role.selected) {
-            map[String(role.coverOf.id)] = role;
+            const key = String(role.coverOf.id);
+            if (!map[key]) map[key] = [];
+            map[key].push(role);
           }
         });
       });
@@ -1122,21 +1312,24 @@ export default {
         (roles || []).forEach(role => {
           const count = role.selected || 0;
           if (!count) return;
-          // 认知覆盖角色发给玩家的是它的伪装牌：牌面换成那一个，
-          // 但保留 coverOf 标记，好让魔典知道这张牌背后是谁
-          const cover = coverMap[String(role.id)];
-          const card = cover
-            ? Object.assign({}, cover, {
-                selected: 1,
-                coverOf: {
-                  id: role.id,
-                  name: role.name,
-                  team: role.team,
-                  image: role.image || ""
-                }
-              })
-            : role;
-          for (let i = 0; i < count; i++) list.push(card);
+          // 认知覆盖角色发给玩家的是它的伪装牌：第 i 张副本取第 i 个伪装牌，
+          // 没配到伪装牌的副本就发它自己的牌面。保留 coverOf 让魔典知道背后是谁
+          const covers = coverMap[String(role.id)] || [];
+          for (let i = 0; i < count; i++) {
+            const cover = covers[i];
+            const card = cover
+              ? Object.assign({}, cover, {
+                  selected: 1,
+                  coverOf: {
+                    id: role.id,
+                    name: role.name,
+                    team: role.team,
+                    image: role.image || ""
+                  }
+                })
+              : role;
+            list.push(card);
+          }
         });
       });
       return list;
@@ -1239,23 +1432,44 @@ ul.tokens {
       opacity: 0.95;
       filter: grayscale(0.45) brightness(0.9);
       box-shadow: 0 0 0 3px rgba(255, 205, 140, 0.85), 0 0 16px rgba(255, 175, 80, 0.5);
-      &::after {
-        content: "伪装牌";
-        position: absolute;
-        left: 50%;
-        bottom: -10px;
-        transform: translateX(-50%);
+    }
+    // 伪装牌角标：左侧放「被认知覆盖的真牌」大图标，右侧是「伪装牌」文字胶囊
+    .cover-badge {
+      position: absolute;
+      left: 50%;
+      bottom: -14px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      z-index: 9;
+      pointer-events: none;
+      .cover-icon {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background-color: rgba(0, 0, 0, 0.55);
+        background-size: cover;
+        background-position: center top;
+        background-repeat: no-repeat;
+        box-shadow: 0 0 0 2px rgba(255, 175, 80, 0.55), 0 0 8px rgba(0, 0, 0, 0.6);
+        flex: 0 0 auto;
+      }
+      .cover-text {
         padding: 1px 6px;
-        border-radius: 8px;
+        border-radius: 9px;
         background: rgba(0, 0, 0, 0.88);
         border: 1px solid rgba(255, 175, 80, 0.75);
         color: #ffcf8a;
         font-size: 10px;
         line-height: 1.4;
         white-space: nowrap;
-        z-index: 9;
-        pointer-events: none;
       }
+    }
+    // 配对模式下已点选、等待配伪装牌的真牌：绿色描边提示（用 outline，避免被阵营 box-shadow 覆盖）
+    &.is-pending-real {
+      outline: 3px solid rgba(124, 255, 160, 0.95);
+      outline-offset: 1px;
     }
     &.townsfolk {
       box-shadow: 0 0 10px $townsfolk, 0 0 10px #004cff;

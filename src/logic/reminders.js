@@ -135,7 +135,11 @@ export function identityReminders(role, allRoles) {
     source = allRoles.find(item => String(item.id) === String(cover.id)) || null;
   }
   if (!source) return [];
-  return globalNamesOf(source).map(name => toReminder(source, name));
+  const globalNames = globalNamesOf(source);
+  if (globalNames.length) return globalNames.map(name => toReminder(source, name));
+  // 真牌没有 remindersGlobal（例如任意角色被手动设为认知覆盖）时，合成一条「是{真牌名}」
+  if (source.name) return [toReminder(source, `是${source.name}`)];
+  return [];
 }
 
 export default sweepAndCommit;
