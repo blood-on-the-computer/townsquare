@@ -385,8 +385,8 @@
     "name": "第七把交椅",
     "team": "fabled",
     "edition": "custom",
-    "image": "",
-    "imageAlt": "",
+    "image": "https://clocktower-wiki.gstonegames.com/images/thumb/9/97/Bootlegger.png/300px-Bootlegger.png",
+    "imageAlt": "bootlegger",
     "ability": "在游戏开始时，第七个座位是空的，但正常发角色。每局游戏限一次，说书人可以代表第七个座位发言，并可以参与提名。说书人决定在扮演第七个座位的角色时，该如何行动。"
   },
   {
@@ -443,8 +443,24 @@
     "name": "私语者",
     "team": "fabled",
     "edition": "custom",
-    "image": "",
-    "imageAlt": "",
+    "image": "https://clocktower-wiki.gstonegames.com/images/thumb/9/97/Bootlegger.png/300px-Bootlegger.png",
+    "imageAlt": "bootlegger",
     "ability": "游戏的前两个白天，没有参与私聊的玩家，可能会遭遇一些不好的事情。"
+  },
+  {
+    "id": "wangchuan_taiyi",
+    "firstNight": 0,
+    "otherNight": 0,
+    "firstNightReminder": "",
+    "otherNightReminder": "",
+    "reminders": [],
+    "remindersGlobal": ["是恶魔", "是爪牙"],
+    "setup": false,
+    "name": "忘川",
+    "team": "fabled",
+    "edition": "奥德赛",
+    "image": "https://7uuu.me/assets/media/%E5%BF%98%E5%B7%9D.webp",
+    "flavor": "世人皆惧我，道我洗尽前尘。可他们不知，忘了罪孽，便也忘了清白。此间最深的惩罚，不是记得自己做错了什么，而是再也想不起自己曾做过什么。",
+    "ability": "可能出现：恶魔与爪牙会以为自己是善良角色，说书人会替代他们使用能力。有且只有所有邪恶玩家均死亡时，游戏才会结束，所有玩家获胜。"
   }
 ]
