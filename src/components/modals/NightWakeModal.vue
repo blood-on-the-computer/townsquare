@@ -10,9 +10,8 @@
           <button class="nw-step" @click="changeNight(-1)" title="上一夜">
             <font-awesome-icon icon="minus" />
           </button>
-          <span class="nw-phase-label" :class="{ day: !isNight }">
-            <template v-if="isNight">第 {{ night }} 夜</template>
-            <template v-else>第 {{ day }} 个白天</template>
+          <span class="nw-phase-label">
+            第 {{ night }} 夜
           </span>
           <button class="nw-step" @click="changeNight(1)" title="下一夜">
             <font-awesome-icon icon="plus" />
@@ -138,12 +137,9 @@ export default {
     };
   },
   computed: {
-    // 夜晚计数存 store.grimoire.night（0 = 尚未进入第一个夜晚），白天计数存 grimoire.day
+    // 夜晚计数存 store.grimoire.night（0 = 尚未进入第一个夜晚）
     night() {
       return this.grimoire.night;
-    },
-    day() {
-      return this.grimoire.day;
     },
     isFirst() {
       return this.night <= 1;
@@ -409,11 +405,6 @@ export default {
   font-size: 0.86em;
   letter-spacing: 1px;
   text-align: center;
-  &.day {
-    color: #ffe9b8;
-    border-color: rgba(255, 214, 130, 0.75);
-    background: linear-gradient(180deg, #3a2c14, #150e05);
-  }
 }
 
 .nw-titles {
@@ -660,6 +651,88 @@ export default {
   }
   &.wake-idle {
     color: #ffffff;
+  }
+}
+
+/* 手机端：头部纵向排，行内把“编号/图标/座位/铃铛/勾选”放一行，
+   正文另起一整行，避免文字被挤成窄条、字号过小。 */
+@media (max-width: 700px) {
+  .nw-panel {
+    height: 84vh;
+    padding: 2px 2px 8px;
+    font-size: 17px;
+  }
+  .nw-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 4px 2px 10px;
+  }
+  .nw-phase {
+    width: 100%;
+    justify-content: center;
+  }
+  .nw-titles h3 {
+    font-size: 1.05em;
+  }
+  .nw-titles p {
+    font-size: 0.78em;
+    line-height: 1.5;
+  }
+  .nw-tools {
+    gap: 6px;
+    padding: 8px 0;
+  }
+  .nw-chip {
+    font-size: 0.78em;
+    padding: 4px 10px;
+  }
+  .nw-hint {
+    display: none;
+  }
+  .nw-row {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 10px 8px;
+  }
+  .nw-order {
+    width: 24px;
+  }
+  .nw-icon {
+    width: 34px;
+    height: 34px;
+  }
+  .nw-seat {
+    width: 22px;
+    height: 22px;
+    font-size: 0.75em;
+  }
+  /* 正文强制另起一行占满宽度；铃铛/勾选留在上一行右侧 */
+  .nw-main {
+    flex: 1 0 100%;
+    order: 10;
+  }
+  .nw-wake {
+    margin-left: auto;
+    padding: 2px 4px;
+    font-size: 1.1em;
+  }
+  .nw-check {
+    padding-top: 0;
+    font-size: 1em;
+  }
+  .nw-name {
+    font-size: 0.95em;
+    gap: 6px;
+  }
+  .nw-role {
+    font-size: 0.8em;
+  }
+  .nw-text {
+    margin-top: 2px;
+    font-size: 0.85em;
+    line-height: 1.65;
   }
 }
 </style>
