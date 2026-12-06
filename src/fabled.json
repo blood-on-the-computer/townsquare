@@ -385,6 +385,8 @@
     "name": "第七把交椅",
     "team": "fabled",
     "edition": "custom",
+    "image": "",
+    "imageAlt": "",
     "ability": "在游戏开始时，第七个座位是空的，但正常发角色。每局游戏限一次，说书人可以代表第七个座位发言，并可以参与提名。说书人决定在扮演第七个座位的角色时，该如何行动。"
   },
   {
@@ -429,5 +431,20 @@
     "image": "https://www.merlin-botc.com/resources/community-icons/odyssey_v1_0001.png",
     "flavor": "今晚的领舞者是——红唇女郎！让我们掌声欢迎红唇女郎上台领舞！什么？她没来？",
     "ability": "在初始设置时，说书人会公开指定一个角色：如果该角色在场，会增加或减少一个外来者。"
+  },
+  {
+    "id": "siyuzhe",
+    "firstNight": 0,
+    "otherNight": 0,
+    "firstNightReminder": "",
+    "otherNightReminder": "",
+    "reminders": [],
+    "setup": false,
+    "name": "私语者",
+    "team": "fabled",
+    "edition": "custom",
+    "image": "",
+    "imageAlt": "",
+    "ability": "游戏的前两个白天，没有参与私聊的玩家，可能会遭遇一些不好的事情。"
   }
 ]
