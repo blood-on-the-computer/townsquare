@@ -11,7 +11,7 @@
             <font-awesome-icon icon="minus" />
           </button>
           <span class="nw-phase-label">
-            第 {{ night }} 夜
+            {{ night > 0 ? "第 " + night + " 夜" : "游戏未开始" }}
           </span>
           <button class="nw-step" @click="changeNight(1)" title="下一夜">
             <font-awesome-icon icon="plus" />
@@ -35,6 +35,7 @@
               @click.stop="openQuickPhrase"
             >
               <font-awesome-icon icon="comment-dots" />
+              <span class="nw-quick-label">快捷短语</span>
             </button>
           </p>
         </div>
@@ -59,7 +60,10 @@
         <span class="nw-hint">点一行就是「已唤醒」，再点一次撤回</span>
       </div>
 
-      <p class="nw-empty" v-if="!rows.length">
+      <p class="nw-empty" v-if="night <= 0">
+        游戏尚未开始，切换至夜晚后会显示本夜的行动顺序。
+      </p>
+      <p class="nw-empty" v-else-if="!rows.length">
         这一{{ isNight ? "夜" : "天" }}没有需要唤醒的角色。请确认已分配角色。
       </p>
       <p class="nw-empty" v-else-if="!visible.length">
@@ -144,7 +148,7 @@ export default {
     isFirst() {
       return this.night <= 1;
     },
-    ...mapState(["roles", "modals", "grimoire", "session"]),
+    ...mapState(["roles", "modals", "grimoire", "session", "firstNight", "otherNight"]),
     ...mapState("players", ["players", "fabled"]),
     isNight() {
       return this.grimoire.isNight;
@@ -153,21 +157,18 @@ export default {
       return (this.isFirst ? "f" : "o") + this.night;
     },
     rows() {
-      // 与官方 NightOrderModal 一致：直接用角色自身的 firstNight / otherNight 原始值判断，
-      // 不再依赖 players/nightOrder getter（它返回的是排序后的「下标」，
-      // 自定义角色没配进 firstNightOrder 时 indexOf 得 -1、Math.max(-1,0)=0 会被当作不行动，
-      // 于是自定义角色一律显示“不需要唤醒”）。
+      // 第 0 夜 = 游戏尚未开始，不展示行动
+      if (this.night <= 0) return [];
       const rows = [];
+      const prop = this.isFirst ? "firstNight" : "otherNight";
       // 首夜且人数 > 6 时，插入「爪牙信息 / 恶魔信息」两条（与夜间顺序表一致）
       const withInfo = this.isFirst && this.players.length > 6;
       this.players.forEach((player, index) => {
         const role = player.role;
         if (!role || !role.id) return;
-        // 官方逻辑：首夜看 firstNight、其他夜看 otherNight，>0 即本夜行动；
-        // 旅行者只有真的在场(有座位玩家)时才上榜。
         const raw = this.isFirst ? role.firstNight : role.otherNight;
-        let ord = Number(raw) || 0;
-        if (!ord) return; // 本夜不行动（原始值为 0 / 未定义）
+        const ord = Number(raw) || 0;
+        if (!ord) return; // 本夜不行动
         if (this.isFirst && role.team === "traveler" && !player.id) return;
         const key = this.doneKey + "-p-" + index;
         rows.push({
@@ -177,6 +178,7 @@ export default {
           player,
           role,
           order: ord,
+          sortKey: ord,
           text: this.isFirst ? role.firstNightReminder : role.otherNightReminder,
           dead: !!player.isDead || this.hasDeathMark(player),
           done: !!(player.nightDone && player.nightDone[this.doneKey]),
@@ -189,24 +191,20 @@ export default {
             alias: "minioninfo",
             name: "爪牙信息",
             team: "minion",
-            order: 0,
+            order: this.grimoire.isForwardEvilInfo ? 0 : 15,
             text:
-              "如果爪牙多于一位，让他们互相看清彼此。展示这是恶魔卡片，指向恶魔。",
-            match: p => p.role.team === "minion"
+              "如果爪牙多于一位，让他们互相看清彼此。展示这是恶魔卡片，指向恶魔。"
           },
           {
             alias: "demoninfo",
             name: "恶魔信息与伪装身份",
             team: "demon",
-            order: 0,
+            order: this.grimoire.isForwardEvilInfo ? 0 : 21,
             text:
-              "展示这些是你的爪牙卡片，并指向每个爪牙。展示这些身份不在游戏中卡片，并展示3个不在场的善良身份。",
-            match: p => p.role.team === "demon"
+              "展示这些是你的爪牙卡片，并指向每个爪牙。展示这些身份不在游戏中卡片，并展示3个不在场的善良身份。"
           }
         ];
-        // 爪牙/恶魔信息在原始角色编号里固定在 dusc 之后、首位角色之前：
-        // 用一个小于所有真实 order 的序号放到最前面，保证排在最上
-        evilList.forEach((info, i) => {
+        evilList.forEach(info => {
           const key = this.doneKey + "-info-" + info.alias;
           rows.push({
             key,
@@ -214,7 +212,8 @@ export default {
             seat: null,
             alias: info.alias,
             role: { id: "evil", name: info.name, team: info.team },
-            order: i === 0 ? 0.5 : 0.6, // 伪序，仅用于排在最前
+            order: info.order,
+            sortKey: info.order,
             text: info.text,
             dead: false,
             done: !!this.infoDone[key],
@@ -222,11 +221,34 @@ export default {
           });
         });
       }
+      // 完全照抄夜间顺序表的排序逻辑：
+      // 1. 若剧本 firstNight/otherNight 与「当前角色集合 + dusk/dawn/爪牙信息/恶魔信息」完全匹配，
+      //    按剧本夜序数组的 index 排；
+      // 2. 否则按角色自身 firstNight/otherNight 原始数值排。
+      const orderList = this.isFirst ? this.firstNight : this.otherNight;
+      const roleIds = [];
+      const addRoleIds = roles => {
+        (roles || []).forEach(role => {
+          if (role && role.id && Number(role[prop]) > 0) roleIds.push(role.id);
+        });
+      };
+      if (this.roles && this.roles.forEach) addRoleIds(Array.from(this.roles.values()));
+      addRoleIds(this.fabled);
+      roleIds.push("dusk", "dawn", "minioninfo", "demoninfo");
+      const customOrder =
+        orderList.every(id => roleIds.includes(id)) &&
+        roleIds.every(id => orderList.includes(id));
       rows.sort((a, b) => {
-        if (a.order !== b.order) return a.order - b.order;
+        if (customOrder) {
+          const ai = orderList.indexOf(a.info ? a.alias : a.role.id);
+          const bi = orderList.indexOf(b.info ? b.alias : b.role.id);
+          if (ai !== bi) return ai - bi;
+        } else if (a.sortKey !== b.sortKey) {
+          return a.sortKey - b.sortKey;
+        }
         return (a.seat || 99) - (b.seat || 99);
       });
-      // 重新编号为 1..N（伪序 0.5/0.6 也变成 1、2）
+      // 重新编号为 1..N
       rows.forEach((row, i) => {
         row.order = i + 1;
       });
@@ -429,17 +451,27 @@ export default {
 }
 
 .nw-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin-left: 8px;
-  border: none;
-  background: none;
-  padding: 0 4px;
-  color: #9fb7d8;
+  padding: 3px 10px;
+  border: 1px solid rgba(225, 193, 123, 0.55);
+  border-radius: 999px;
+  background: rgba(120, 96, 45, 0.28);
+  color: #ffd9a0;
   cursor: pointer;
-  font-size: 0.95em;
+  font-size: 12px;
+  line-height: 1.4;
   vertical-align: middle;
-  transition: color 150ms;
+  transition: color 150ms, background 150ms, border-color 150ms;
   &:hover {
-    color: #ffce8a;
+    color: #fff;
+    background: rgba(150, 120, 58, 0.45);
+    border-color: #ffdfae;
+  }
+  .nw-quick-label {
+    white-space: nowrap;
   }
 }
 
@@ -732,7 +764,12 @@ export default {
   .nw-text {
     margin-top: 2px;
     font-size: 0.85em;
-    line-height: 1.65;
+    line-height: 1.5;
+    /* 竖屏只保留一行，超出用省略号 */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
   }
 }
 </style>
