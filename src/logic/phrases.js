@@ -13,46 +13,6 @@
  */
 export const QUICK_PHRASES = [
   {
-    // 座位号可选：不选就是「这名玩家是…」，选了就是「这名5号玩家是…」
-    key: "player-is-role",
-    seg: ["这名", { seat: "s1" }, "是", { role: "r1" }],
-    slots: [
-      { key: "s1", type: "seat", optional: true },
-      { key: "r1", type: "role" }
-    ],
-    // 打开时默认进角色选择（座位号是可选的附加信息）
-    firstSlot: "r1"
-  },
-  {
-    key: "roles-not-in-play",
-    seg: ["这些角色不在场", { role: "r1" }, { role: "r2" }, { role: "r3" }],
-    slots: [
-      { key: "r1", type: "role" },
-      { key: "r2", type: "role" },
-      { key: "r3", type: "role" }
-    ],
-    // 这句话本来就是给「不在场」的角色用的，候选默认只看没上场的
-    onlyUnused: true
-  },
-  {
-    key: "this-role",
-    seg: [{ role: "r1" }],
-    slots: [{ key: "r1", type: "role" }]
-  },
-  {
-    key: "affects-you",
-    seg: ["对你生效", { role: "r1" }, { role: "r2" }],
-    slots: [
-      { key: "r1", type: "role" },
-      { key: "r2", type: "role", optional: true }
-    ]
-  },
-  {
-    key: "use-ability",
-    seg: ["是否使用你的能力"],
-    slots: []
-  },
-  {
     // 阵营、角色两格都可留空，说书人填任意一格或两格都行：
     //   两格 → 你是善良的占卜师 ／ 只填阵营 → 你是善良的 ／ 只填角色 → 你是占卜师
     // 「的」挂在阵营空位上（suffix），阵营没填时不会出现「你是的占卜师」
@@ -68,10 +28,50 @@ export const QUICK_PHRASES = [
     firstSlot: "r1"
   },
   {
+    key: "roles-not-in-play",
+    seg: ["这些角色不在场", { role: "r1" }, { role: "r2" }, { role: "r3" }],
+    slots: [
+      { key: "r1", type: "role" },
+      { key: "r2", type: "role" },
+      { key: "r3", type: "role" }
+    ],
+    // 这句话本来就是给「不在场」的角色用的，候选默认只看没上场的
+    onlyUnused: true
+  },
+  {
+    key: "affects-you",
+    seg: ["对你生效", { role: "r1" }, { role: "r2" }],
+    slots: [
+      { key: "r1", type: "role" },
+      { key: "r2", type: "role", optional: true }
+    ]
+  },
+  {
+    // 座位号可选：不选就是「这名玩家是…」，选了就是「这名5号玩家是…」
+    key: "player-is-role",
+    seg: ["这名", { seat: "s1" }, "是", { role: "r1" }],
+    slots: [
+      { key: "s1", type: "seat", optional: true },
+      { key: "r1", type: "role" }
+    ],
+    // 打开时默认进角色选择（座位号是可选的附加信息）
+    firstSlot: "r1"
+  },
+  {
+    key: "this-role",
+    seg: [{ role: "r1" }],
+    slots: [{ key: "r1", type: "role" }]
+  },
+  {
     // 数字默认 1（打开就是「选择1名玩家」，不改直接展示）
     key: "choose-n",
     seg: ["选择", { num: "n1" }, "名玩家"],
     slots: [{ key: "n1", type: "num", default: 1 }]
+  },
+  {
+    key: "use-ability",
+    seg: ["是否使用你的能力"],
+    slots: []
   },
   {
     key: "make-choice",
