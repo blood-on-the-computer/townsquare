@@ -372,4 +372,36 @@ ul.editions .edition {
     }
   }
 }
+
+@media (max-width: 600px) {
+  ul.editions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+  }
+  ul.editions .edition {
+    width: 100%;
+    height: 96px;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-size: cover;
+    box-sizing: border-box;
+    font-size: 95%;
+  }
+  .custom .scripts {
+    width: 90%;
+    font-size: 105%;
+  }
+  .custom .button-group {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+}
 </style>

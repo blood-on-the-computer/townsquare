@@ -453,4 +453,33 @@ ul {
 #townsquare.public ~ .night-reference .modal .player {
   display: none;
 }
+
+@media (max-width: 700px) {
+  .night {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .night > *:first-child {
+    margin-right: 0;
+  }
+  .night ul {
+    width: 100%;
+  }
+  .night ul li .name {
+    width: 24%;
+    padding: 4px;
+    font-size: 100%;
+  }
+  .night ul li .icon {
+    width: 5vh;
+  }
+  .night ul li .reminder {
+    width: calc(100vw - 24px);
+    left: 50%;
+    margin-left: 0;
+    transform: translateX(-50%);
+    bottom: 8%;
+    font-size: 95%;
+  }
+}
 </style>

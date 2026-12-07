@@ -363,7 +363,6 @@ export default {
   color: #fff;
   font-size: 1.05em;
   font-family: inherit;
-  font-size: 1em;
   font-weight: bold;
   cursor: pointer;
   &:hover {
@@ -372,6 +371,62 @@ export default {
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+}
+
+@media (max-width: 700px) {
+  .dc-panel {
+    width: 92vw;
+    max-height: none;
+    overflow-y: visible;
+    font-size: 15px;
+  }
+  .dc-head h3 {
+    font-size: 1.25em;
+    margin-bottom: 4px;
+  }
+  .dc-head p {
+    display: none;
+  }
+  .dc-section {
+    margin-bottom: 8px;
+  }
+  .dc-section h4 {
+    font-size: 0.9em;
+    margin-bottom: 4px;
+  }
+  .dc-options.two {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .dc-option {
+    padding: 7px 10px;
+    align-items: center;
+  }
+  .dc-option .dc-ico {
+    width: 16px;
+    margin-top: 0;
+  }
+  .dc-option .dc-main {
+    gap: 2px;
+  }
+  .dc-option .dc-main .dc-title b {
+    font-size: 0.95em;
+  }
+  .dc-option .dc-main small {
+    display: none;
+  }
+  .dc-summary {
+    margin: 2px 0 8px;
+    font-size: 0.8em;
+  }
+  .dc-start {
+    padding: 10px 0;
+    font-size: 1em;
+  }
+  .dc-seat {
+    padding: 3px 8px;
+    font-size: 0.9em;
   }
 }
 </style>

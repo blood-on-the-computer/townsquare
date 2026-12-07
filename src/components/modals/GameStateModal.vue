@@ -255,4 +255,11 @@ textarea {
   max-width: 100%;
   margin: 5px 0;
 }
+
+@media (max-width: 700px) {
+  textarea {
+    width: 86vw;
+    height: 34vh;
+  }
+}
 </style>
