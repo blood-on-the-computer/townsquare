@@ -2,7 +2,7 @@
   <Modal
     v-if="modals.playerWake"
     class="pw-modal"
-    :class="{ 'pw-picking': pickingPlayer }"
+    :class="{ 'pw-picking': picking }"
     name="player-wake"
     :dismissible="!pending.length"
     @close="close"
@@ -102,30 +102,6 @@
             @select="addReply"
           />
 
-          <div class="pw-picker" v-if="stage === 'roles'">
-            <div class="pw-picker-head">
-              <b>按顺序选择角色</b>
-              <span>只显示当前剧本角色</span>
-            </div>
-            <div class="pw-choice-list roles">
-              <button
-                v-for="role in selectableRoles"
-                :key="role.id"
-                :class="{ selected: selectedRoleIds.includes(role.id) }"
-                @click="toggleSelection(selectedRoleIds, role.id)"
-              >
-                {{ role.name }}
-                <span v-if="selectedRoleIds.includes(role.id)">
-                  {{ selectedRoleIds.indexOf(role.id) + 1 }}
-                </span>
-              </button>
-            </div>
-            <div class="pw-picker-actions">
-              <button class="ghost" @click="stage = 'main'">返回</button>
-              <button @click="confirmRoles">完成</button>
-            </div>
-          </div>
-
           <form
             class="pw-custom"
             v-if="stage === 'custom'"
@@ -178,17 +154,14 @@ import {
   phaseSnapshot,
 } from "../../logic/quickWake";
 
-const ROLE_TEAMS = ["townsfolk", "outsider", "minion", "demon", "traveler"];
-
 export default {
   name: "PlayerWakeModal",
   components: { Modal, WakeHistory, WakePresetMenu },
-  props: { pickingPlayer: Boolean },
+  props: { picking: Boolean },
   data() {
     return {
       stage: "main",
       replyFragments: [],
-      selectedRoleIds: [],
       customText: "",
       quickReplies: ["了解", "是", "否"],
       pickers: [
@@ -200,7 +173,7 @@ export default {
     };
   },
   computed: {
-    ...mapState(["modals", "session", "roles", "quickWake", "grimoire"]),
+    ...mapState(["modals", "session", "quickWake", "grimoire"]),
     history() {
       return this.$store.getters["quickWake/currentMessages"].filter(
         (message) => message.targetPlayerId === this.session.playerId,
@@ -219,17 +192,6 @@ export default {
       return !!(
         this.currentMessage && this.currentMessage.replyStatus === "sending"
       );
-    },
-    selectableRoles() {
-      const values =
-        this.roles instanceof Map
-          ? Array.from(this.roles.values())
-          : Array.isArray(this.roles)
-          ? this.roles
-          : [];
-      return values
-        .filter((role) => ROLE_TEAMS.includes(role.team))
-        .sort((a, b) => String(a.name).localeCompare(String(b.name), "zh-CN"));
     },
   },
   watch: {
@@ -255,7 +217,10 @@ export default {
       if (!open) this.resetDraft();
     },
     "currentMessage.id"(id, previous) {
-      if (id && id !== previous) this.resetDraft();
+      if (id !== previous) {
+        if (this.picking) this.$emit("cancel-pick");
+        if (id) this.resetDraft();
+      }
     },
     stage(stage) {
       if (stage === "custom") {
@@ -274,8 +239,7 @@ export default {
   },
   methods: {
     handleKeydown(event) {
-      if (this.pickingPlayer || !this.modals.playerWake || !this.pending.length)
-        return;
+      if (this.picking || !this.modals.playerWake || !this.pending.length) return;
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
@@ -288,7 +252,6 @@ export default {
     resetDraft() {
       this.stage = "main";
       this.replyFragments = [];
-      this.selectedRoleIds = [];
       this.customText = "";
       this.$store.commit("session/setTyping", false);
     },
@@ -297,26 +260,18 @@ export default {
       this.replyFragments.push({ id: makeId("reply-fragment"), text: word });
     },
     openSelector(type) {
-      this.stage = this.stage === type || type === "players" ? "main" : type;
-      this.selectedRoleIds = [];
-      if (type === "players") this.$emit("pick-player");
+      if (type === "players" || type === "roles") {
+        this.stage = "main";
+        this.$emit("pick", { mode: type });
+      } else {
+        this.stage = this.stage === type ? "main" : type;
+      }
     },
-    finishPlayerPicker(player) {
-      if (player) this.addReply(player.text);
-      const trigger = this.$el.querySelector('[data-picker="players"]');
+    finishPicker(mode, value) {
+      if (mode === "players" && value) this.addReply(value.text);
+      if (mode === "roles" && value) value.forEach(({ name }) => this.addReply(name));
+      const trigger = this.$el.querySelector(`[data-picker="${mode}"]`);
       if (trigger) trigger.focus();
-    },
-    toggleSelection(list, id) {
-      const index = list.indexOf(id);
-      if (index >= 0) list.splice(index, 1);
-      else list.push(id);
-    },
-    confirmRoles() {
-      this.selectedRoleIds.forEach((id) => {
-        const role = this.selectableRoles.find((item) => item.id === id);
-        if (role) this.addReply(role.name);
-      });
-      this.stage = "main";
     },
     confirmCustom() {
       const text = normalizeText(this.customText, 1000);
@@ -349,6 +304,8 @@ export default {
 </script>
 
 <style scoped lang="scss">
+@use "./wakeTheme" as wake;
+
 .pw-modal.pw-picking {
   display: none;
 }
@@ -357,8 +314,9 @@ export default {
   position: relative;
   width: min(580px, 95vw);
   padding: 0;
-  background: #101115;
-  border: 1px solid #484d58;
+  background: wake.$surface;
+  border: 1px solid wake.$frame;
+  box-shadow: wake.$shadow;
   border-radius: 5px;
 }
 .pw-modal ::v-deep .modal.player-wake.maximized {
@@ -379,7 +337,7 @@ export default {
 .pw-panel {
   min-width: 0;
   padding: 0;
-  color: #e8ebf0;
+  color: wake.$text;
   text-align: left;
   font:
     14px/1.4 system-ui,
@@ -388,15 +346,9 @@ export default {
 .pw-title {
   margin: 0;
   padding: 9px 58px;
-  color: #fff;
-  background: linear-gradient(
-    90deg,
-    #173979,
-    #121622 22%,
-    #101115 50%,
-    #221316 78%,
-    #751410
-  );
+  color: inherit;
+  border-bottom: 1px solid wake.$header-border;
+  background: wake.$header;
   font: 700 16px/1.35 inherit;
   font-family: inherit;
   font-size: 16px;
@@ -405,8 +357,7 @@ export default {
 .pw-head,
 .pw-toolbar,
 .pw-main-actions,
-.pw-picker-actions,
-.pw-picker-head {
+.pw-picker-actions {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -434,10 +385,9 @@ export default {
 .pw-queue,
 .pw-main-actions > span,
 .pw-note,
-.pw-reply-preview em,
-.pw-picker-head span {
+.pw-reply-preview em {
   font-size: 12px;
-  color: #aab2c0;
+  color: wake.$muted;
 }
 .pw-message {
   padding: 7px 10px;
@@ -461,9 +411,9 @@ export default {
 .pw-panel button {
   min-height: 28px;
   padding: 3px 8px;
-  color: #e6e9ee;
-  background: #1b1e24;
-  border: 1px solid #393e49;
+  color: inherit;
+  background: wake.$button;
+  border: 1px solid wake.$button-border;
   border-radius: 3px;
   font: inherit;
   font-size: 12px;
@@ -473,17 +423,27 @@ export default {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.pw-panel button:hover:not(:disabled),
-.pw-panel button.selected,
+.pw-panel button:hover:not(:disabled) {
+  border-color: wake.$hover-border;
+  background: wake.$hover;
+}
 .pw-panel button[aria-expanded="true"] {
-  background: #2b384d;
+  border-color: wake.$selected-border;
+  background: wake.$selected;
+  color: wake.$selected-text;
 }
 .pw-panel button:focus-visible {
-  outline: 2px solid #9bbef5;
+  outline: 2px solid wake.$focus;
   outline-offset: 1px;
 }
 .pw-panel button.pw-send {
-  background: #324f80;
+  border-color: wake.$action-border;
+  background: wake.$action;
+  color: wake.$action-text;
+
+  &:hover:not(:disabled) {
+    background: wake.$action-hover;
+  }
 }
 .pw-reply-preview {
   margin: 0 14px 9px;
@@ -496,7 +456,6 @@ export default {
 }
 .pw-reply-preview div,
 .pw-main-actions > div,
-.pw-choice-list,
 .pw-picker-actions {
   display: flex;
   gap: 5px;
@@ -519,11 +478,6 @@ export default {
   border: 1px solid #383d47;
   border-radius: 3px;
   background: #15181d;
-}
-.pw-choice-list {
-  max-height: 140px;
-  overflow: auto;
-  margin-top: 6px;
 }
 .pw-picker-actions {
   justify-content: flex-end;

@@ -2,7 +2,7 @@
   <Modal
     v-if="modals.directedWake"
     class="dw-modal"
-    :class="{ 'dw-picking': pickingPlayer }"
+    :class="{ 'dw-picking': picking }"
     name="directed-wake"
     @close="close"
   >
@@ -174,31 +174,9 @@
               ref="picker"
               @keydown.esc.stop="closeSelector"
             >
-              <div
-                class="dw-choice-list"
-                role="group"
-                aria-label="按顺序选择角色"
-                v-if="selector === 'roles'"
-              >
-                <button
-                  type="button"
-                  class="dw-key"
-                  v-for="role in selectableRoles"
-                  :key="role.id"
-                  :aria-pressed="
-                    selectionOrder('role', role.id) ? 'true' : 'false'
-                  "
-                  @click="toggleSelection('role', role.id, role.name)"
-                >
-                  {{ role.name }}
-                  <span v-if="selectionOrder('role', role.id)"
-                    >#{{ selectionOrder("role", role.id) }}</span
-                  >
-                </button>
-              </div>
               <form
                 class="dw-custom"
-                v-else-if="selector === 'custom'"
+                v-if="selector === 'custom'"
                 @submit.prevent="addCustom"
               >
                 <input
@@ -269,8 +247,6 @@ import {
   phaseSnapshot,
 } from "../../logic/quickWake";
 
-const ROLE_TEAMS = ["townsfolk", "outsider", "minion", "demon", "traveler"];
-
 const ICONS = {
   bell: faBell,
   bolt: faBolt,
@@ -307,7 +283,7 @@ const PICKERS = [
 export default {
   name: "DirectedWakeModal",
   components: { Modal, WakeHistory, WakePresetMenu, StoryWakePhrases },
-  props: { pickingPlayer: Boolean },
+  props: { picking: Boolean },
   data() {
     return {
       fragments: [],
@@ -319,7 +295,7 @@ export default {
     };
   },
   computed: {
-    ...mapState(["modals", "session", "grimoire", "roles", "quickWake"]),
+    ...mapState(["modals", "session", "grimoire", "quickWake"]),
     ...mapState("players", ["players"]),
     target() {
       const chosen = this.quickWake.activeTarget;
@@ -359,17 +335,6 @@ export default {
         this.quickWake.connected
       );
     },
-    selectableRoles() {
-      const values =
-        this.roles instanceof Map
-          ? Array.from(this.roles.values())
-          : Array.isArray(this.roles)
-          ? this.roles
-          : [];
-      return values
-        .filter((role) => ROLE_TEAMS.includes(role.team))
-        .sort((a, b) => String(a.name).localeCompare(String(b.name), "zh-CN"));
-    },
     currentPhase() {
       return phaseSnapshot(this.grimoire.isNight, this.grimoire.night);
     },
@@ -395,7 +360,7 @@ export default {
       },
       deep: true,
     },
-    pickingPlayer(active) {
+    picking(active) {
       if (!active) this.$nextTick(this.markVisibleRepliesSeen);
     },
   },
@@ -415,7 +380,7 @@ export default {
     },
     // 说书人正在看该玩家的快捷唤醒窗口时，把该玩家已回复的消息标记为“已查看”
     markVisibleRepliesSeen() {
-      if (!this.modals.directedWake || this.pickingPlayer || !this.target) return;
+      if (!this.modals.directedWake || this.picking || !this.target) return;
       const list =
         this.$store.getters["quickWake/sentForTarget"](this.target.playerId) ||
         [];
@@ -467,9 +432,12 @@ export default {
       }
       if (this.selector === "custom")
         this.$store.commit("session/setTyping", false);
-      if (type === "players") {
+      if (type === "players" || type === "roles") {
         this.selector = "";
-        this.$emit("pick-player");
+        const roleIds = type === "roles"
+          ? this.fragments.filter(({ kind }) => kind === "role").map(({ sourceId }) => sourceId)
+          : [];
+        this.$emit("pick", { mode: type, roleIds });
         return;
       }
       this.selector = type;
@@ -481,10 +449,21 @@ export default {
         if (first) first.focus();
       });
     },
-    finishPlayerPicker(player) {
-      if (player) this.addFragment(player.text, "player", player.id);
+    finishPicker(mode, value, initialRoleIds) {
+      if (mode === "players" && value) {
+        this.addFragment(value.text, "player", value.id);
+      }
+      if (mode === "roles" && value) {
+        const selectedIds = new Set(value.map(({ id }) => id));
+        this.fragments = this.fragments.filter(
+          ({ kind, sourceId }) => kind !== "role" || !initialRoleIds.includes(sourceId) || selectedIds.has(sourceId),
+        );
+        value.forEach(({ id, name }) => {
+          if (!initialRoleIds.includes(id)) this.addFragment(name, "role", id);
+        });
+      }
       const buttons = this.$refs.pickerButtons;
-      if (buttons) buttons.querySelector('[data-picker="players"]').focus();
+      if (buttons) buttons.querySelector(`[data-picker="${mode}"]`).focus();
     },
     closeSelector() {
       const current = this.selector;
@@ -494,20 +473,6 @@ export default {
       const trigger =
         buttons && buttons.querySelector(`[data-picker="${current}"]`);
       if (trigger) trigger.focus();
-    },
-    selectionOrder(kind, id) {
-      return (
-        this.fragments
-          .filter((fragment) => fragment.kind === kind)
-          .findIndex((fragment) => fragment.sourceId === id) + 1
-      );
-    },
-    toggleSelection(kind, id, text) {
-      const index = this.fragments.findIndex(
-        (fragment) => fragment.kind === kind && fragment.sourceId === id,
-      );
-      if (index >= 0) this.removeFragment(index);
-      else this.addFragment(text, kind, id);
     },
     addCustom() {
       const text = normalizeText(this.customText, 500);
@@ -548,6 +513,8 @@ export default {
 </script>
 
 <style scoped lang="scss">
+@use "./wakeTheme" as wake;
+
 .dw-modal.dw-picking {
   display: none;
 }
@@ -561,13 +528,11 @@ export default {
   max-height: 94dvh;
   padding: 0;
   overflow: hidden;
-  border: 1px solid #545964;
+  border: 1px solid wake.$frame;
   border-radius: 5px;
-  background: #0c0d10;
-  box-shadow:
-    0 16px 55px #05070ba8,
-    0 2px 7px #0009;
-  color: #f0f1f4;
+  background: wake.$surface;
+  box-shadow: wake.$shadow;
+  color: wake.$text;
 
   > .slot {
     min-height: 0;
@@ -611,8 +576,8 @@ export default {
 }
 
 .dw-panel {
-  --dw-muted: #a2a8b3;
-  --dw-line: #35383f;
+  --dw-muted: #{wake.$muted};
+  --dw-line: #{wake.$separator};
   --dw-inset: 16px;
   --dw-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   container: dw-panel / inline-size;
@@ -677,7 +642,7 @@ export default {
   button,
   input {
     &:focus-visible {
-      outline: 2px solid #adcaff;
+      outline: 2px solid wake.$focus;
       outline-offset: 2px;
     }
   }
@@ -689,15 +654,8 @@ export default {
   min-height: 42px;
   place-items: center;
   padding-inline: 68px;
-  border-bottom: 1px solid #45464e;
-  background: linear-gradient(
-    90deg,
-    #184499 0%,
-    #121621 22%,
-    #101115 50%,
-    #221316 78%,
-    #8c0608 100%
-  );
+  border-bottom: 1px solid wake.$header-border;
+  background: wake.$header;
 
   h3 {
     display: flex;
@@ -891,14 +849,14 @@ export default {
 }
 
 .dw-send {
-  border-color: #7498d0;
-  background: #324f80;
-  color: #f6f9ff;
+  border-color: wake.$action-border;
+  background: wake.$action;
+  color: wake.$action-text;
   font-weight: 650;
   white-space: nowrap;
 
   &:hover:not(:disabled) {
-    background: #42639b;
+    background: wake.$action-hover;
   }
   &:disabled {
     border-color: #3c424e;
@@ -993,7 +951,6 @@ export default {
 }
 
 .dw-options,
-.dw-choice-list,
 .dw-custom {
   display: flex;
   flex-wrap: wrap;
@@ -1003,20 +960,19 @@ export default {
 
 .dw-key {
   max-width: 100%;
-  border-color: #393e49;
-  background: #1a1d23;
+  border-color: wake.$button-border;
+  background: wake.$button;
   color: inherit;
   overflow-wrap: anywhere;
 
   &:hover:not(:disabled) {
-    border-color: #646e80;
-    background: #2a303c;
+    border-color: wake.$hover-border;
+    background: wake.$hover;
   }
-  &[aria-expanded="true"],
-  &[aria-pressed="true"] {
-    border-color: #61779a;
-    background: #29384d;
-    color: #eaf1ff;
+  &[aria-expanded="true"] {
+    border-color: wake.$selected-border;
+    background: wake.$selected;
+    color: wake.$selected-text;
   }
   &:disabled {
     opacity: 0.48;
@@ -1044,19 +1000,6 @@ export default {
   border: 1px solid #373c47;
   border-radius: 3px;
   background: #15181e;
-}
-
-.dw-choice-list {
-  max-height: 160px;
-  overflow: auto;
-  padding: 3px;
-  margin: -3px;
-  scrollbar-color: #515969 #14161a;
-}
-
-.dw-choice-list span {
-  color: #bdd2f6;
-  font-size: 10px;
 }
 
 .dw-custom input {

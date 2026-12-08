@@ -49,18 +49,21 @@
     <QuickWakeModal/>
     <DirectedWakeModal
       ref="directedWake"
-      :picking-player="wakePlayerPicker === 'directedWake'"
-      @pick-player="startWakePlayerPicker('directedWake')"
+      :picking="wakePicker && wakePicker.origin === 'directedWake'"
+      @pick="startWakePicker('directedWake', $event)"
     />
     <PlayerWakeModal
       ref="playerWake"
-      :picking-player="wakePlayerPicker === 'playerWake'"
-      @pick-player="startWakePlayerPicker('playerWake')"
+      :picking="wakePicker && wakePicker.origin === 'playerWake'"
+      @pick="startWakePicker('playerWake', $event)"
+      @cancel-pick="cancelWakePicker('playerWake')"
     />
     <WakeSeatPicker
-      v-if="wakePlayerPicker"
-      @choose="finishWakePlayerPicker"
-      @cancel="finishWakePlayerPicker()"
+      v-if="wakePicker"
+      :mode="wakePicker.mode"
+      :initial-role-ids="wakePicker.roleIds"
+      @choose="finishWakePicker"
+      @cancel="finishWakePicker()"
     />
     <Gradients />
     <!-- 标记自动清理后的撤回条 -->
@@ -140,20 +143,16 @@ export default {
   },
   watch: {
     "modals.directedWake"(open) {
-      if (!open && this.wakePlayerPicker === "directedWake") {
-        this.wakePlayerPicker = null;
-      }
+      if (!open) this.cancelWakePicker("directedWake");
     },
     "modals.playerWake"(open) {
-      if (!open && this.wakePlayerPicker === "playerWake") {
-        this.wakePlayerPicker = null;
-      }
+      if (!open) this.cancelWakePicker("playerWake");
     }
   },
   data() {
     return {
       version,
-      wakePlayerPicker: null,
+      wakePicker: null,
       // 标记自动清理的撤回条
       undoBar: null,
       undoTimer: null
@@ -224,16 +223,23 @@ export default {
     if (this.undoTimer) clearTimeout(this.undoTimer);
   },
   methods: {
-    startWakePlayerPicker(origin) {
-      if (!this.modals[origin] || this.wakePlayerPicker) return;
-      this.wakePlayerPicker = origin;
+    startWakePicker(origin, { mode, roleIds = [] }) {
+      if (!this.modals[origin] || this.wakePicker) return;
+      this.wakePicker = { origin, mode, roleIds };
     },
-    finishWakePlayerPicker(player = null) {
-      const origin = this.wakePlayerPicker;
-      if (!origin) return;
-      this.wakePlayerPicker = null;
+    cancelWakePicker(origin) {
+      if (this.wakePicker && this.wakePicker.origin === origin) {
+        this.finishWakePicker();
+      }
+    },
+    finishWakePicker(value = null) {
+      if (!this.wakePicker) return;
+      const { origin, mode, roleIds } = this.wakePicker;
+      this.wakePicker = null;
       this.$nextTick(() => {
-        if (this.modals[origin]) this.$refs[origin].finishPlayerPicker(player);
+        if (this.modals[origin]) {
+          this.$refs[origin].finishPicker(mode, value, roleIds);
+        }
       });
     },
     /** 弹出提示条（带撤回按钮），5 秒后自己消失 */
@@ -289,8 +295,8 @@ export default {
       });
     },
     keyup({ key, ctrlKey, metaKey, target }) {
-      if (this.wakePlayerPicker) {
-        if (key === "Escape") this.finishWakePlayerPicker();
+      if (this.wakePicker) {
+        if (key === "Escape") this.finishWakePicker();
         return;
       }
       if (ctrlKey || metaKey) return;
@@ -364,7 +370,7 @@ export default {
     keydown(event) {
       const { key, ctrlKey, metaKey } = event;
       if (ctrlKey || metaKey) return;
-      if (this.wakePlayerPicker) return;
+      if (this.wakePicker) return;
       switch (key.toLocaleLowerCase()) {
         case "f2":
           if (this.session.claimedSeat < 0) return;

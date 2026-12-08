@@ -2,41 +2,80 @@
   <div class="wake-seat-backdrop" @mousedown="keepFocus">
     <section
       class="wake-seat-picker"
+      :class="{ 'has-roles': pickingRoles }"
       role="dialog"
       aria-modal="true"
       aria-labelledby="wake-seat-title"
       @keydown.tab="trapTab"
     >
       <header class="wake-seat-header">
-        <h3 id="wake-seat-title">选择玩家</h3>
+        <h3 id="wake-seat-title">{{ pickingRoles ? "选择角色" : "选择玩家" }}</h3>
         <button ref="cancel" type="button" @click="$emit('cancel')">
           取消
         </button>
       </header>
-      <ul
-        v-if="players.length"
-        class="wake-seat-board"
-        :style="{ '--seat-size': seatSize + '%' }"
-      >
-        <li
-          v-for="(player, index) in players"
-          :key="index"
-          class="wake-seat-position"
-          :style="position(index)"
-        >
-          <button
-            ref="seats"
-            type="button"
-            class="wake-seat"
-            :aria-label="`${index + 1}号座位`"
-            @click="choose(player, index)"
+      <div class="wake-picker-body">
+        <div class="wake-board-pane">
+          <ul
+            v-if="seats.length"
+            class="wake-seat-board"
+            aria-label="缩略魔典"
+            :style="{ '--seat-size': seatSize + '%' }"
           >
-            <img v-if="visibleIcons[index]" :src="visibleIcons[index]" alt="" />
-            <span>{{ index + 1 }}</span>
-          </button>
-        </li>
-      </ul>
-      <p v-else class="wake-seat-empty">暂无座位</p>
+            <li
+              v-for="(seat, index) in seats"
+              :key="index"
+              class="wake-seat-position"
+              :style="position(index)"
+            >
+              <button
+                type="button"
+                class="wake-seat"
+                :disabled="pickingRoles && !seat.role"
+                :aria-label="`${index + 1}号座位${seat.role ? '：' + seat.role.name : ''}`"
+                :aria-pressed="pickingRoles && seat.role ? String(!!order(seat.role.id)) : null"
+                @click="chooseSeat(index)"
+              >
+                <img v-if="seat.icon" :src="seat.icon" alt="" />
+                <span>{{ index + 1 }}</span>
+                <b v-if="seat.role && order(seat.role.id)" class="wake-seat-order" aria-hidden="true">
+                  {{ order(seat.role.id) }}
+                </b>
+              </button>
+            </li>
+          </ul>
+          <p v-else class="wake-seat-empty">暂无座位</p>
+        </div>
+        <section v-if="pickingRoles" class="wake-role-pane" aria-labelledby="wake-role-title">
+          <header class="wake-role-header">
+            <h4 id="wake-role-title">剧本角色</h4>
+            <p>按剧本顺序排列，可多选</p>
+          </header>
+          <ul v-if="scriptRoles.length" class="wake-role-scroll" tabindex="-1">
+            <li v-for="role in scriptRoles" :key="role.id">
+              <button
+                type="button"
+                class="wake-role"
+                :aria-pressed="String(!!order(role.id))"
+                @click="toggleRole(role.id)"
+              >
+                <img :src="iconFor(role)" alt="" loading="lazy" />
+                <span>{{ role.name }}</span>
+                <b v-if="order(role.id)" class="wake-role-order" aria-hidden="true">
+                  {{ order(role.id) }}
+                </b>
+              </button>
+            </li>
+          </ul>
+          <p v-else class="wake-seat-empty">当前剧本暂无可选角色</p>
+        </section>
+      </div>
+      <footer v-if="pickingRoles" class="wake-role-footer">
+        <span aria-live="polite">已选 {{ selectedRoles.length }} 个角色</span>
+        <button type="button" class="wake-complete" @click="confirmRoles">
+          完成
+        </button>
+      </footer>
     </section>
   </div>
 </template>
@@ -45,26 +84,56 @@
 import { mapState } from "vuex";
 import iconMixin from "../../logic/iconMixin";
 import { roleIconUrl } from "../../logic/roleIcon";
+import fallbackIcon from "../../assets/icons/custom.png";
+
+const ROLE_TEAMS = ["townsfolk", "outsider", "minion", "demon", "traveler"];
 
 export default {
   name: "WakeSeatPicker",
   mixins: [iconMixin],
+  props: {
+    mode: { type: String, default: "players" },
+    initialRoleIds: { type: Array, default: () => [] },
+  },
+  data() {
+    return { selectedRoleIds: [...this.initialRoleIds] };
+  },
   computed: {
-    ...mapState(["grimoire", "session"]),
+    ...mapState(["grimoire", "session", "roles"]),
     ...mapState("players", ["players"]),
-    visibleIcons() {
+    pickingRoles() {
+      return this.mode === "roles";
+    },
+    scriptRoles() {
+      // Keep the current script table's insertion order, never sort by name.
+      return Array.from(this.roles.values()).filter((role) =>
+        ROLE_TEAMS.includes(role.team),
+      );
+    },
+    scriptRolesById() {
+      return new Map(this.scriptRoles.map((role) => [role.id, role]));
+    },
+    seats() {
       return this.players.map(({ role, isDead }, index) => {
         // 隐藏模式下的单座翻开只存于主魔典，缩略图不自行揭示。
-        if (!role || !role.id || this.grimoire.isPublic) return "";
         if (
-          this.session.isReview &&
-          !(this.session.reviewRevealed || []).includes(index) &&
-          !(role.team === "traveler" && !isDead)
+          !role ||
+          !role.id ||
+          this.grimoire.isPublic ||
+          (this.session.isReview &&
+            !(this.session.reviewRevealed || []).includes(index) &&
+            !(role.team === "traveler" && !isDead))
         ) {
-          return "";
+          return { icon: "", role: null };
         }
-        return roleIconUrl(role, this.grimoire, this.iconStatusRev);
+        return {
+          icon: this.iconFor(role),
+          role: this.pickingRoles ? this.scriptRolesById.get(role.id) || null : null,
+        };
       });
+    },
+    selectedRoles() {
+      return this.selectedRoleIds.map((id) => this.scriptRolesById.get(id)).filter(Boolean);
     },
     seatSize() {
       return Math.min(18, 164 / Math.max(this.players.length, 1));
@@ -74,8 +143,11 @@ export default {
     this.$refs.cancel.focus();
   },
   methods: {
+    iconFor(role) {
+      return roleIconUrl(role, this.grimoire, this.iconStatusRev) || fallbackIcon;
+    },
     keepFocus(event) {
-      if (!event.target.closest("button")) event.preventDefault();
+      if (!event.target.closest("button, .wake-role-scroll")) event.preventDefault();
     },
     position(index) {
       const angle = (2 * Math.PI * index) / this.players.length;
@@ -85,16 +157,33 @@ export default {
         top: `${50 - radius * Math.cos(angle)}%`,
       };
     },
-    choose(player, index) {
+    chooseSeat(index) {
+      if (this.pickingRoles) {
+        const role = this.seats[index].role;
+        if (role) this.toggleRole(role.id);
+        return;
+      }
+      const player = this.players[index];
       const seat = index + 1;
       this.$emit("choose", {
         id: player.id || null,
         text: player.id ? `${seat}号玩家 ${player.name}` : `${seat}号座位`,
       });
     },
+    order(id) {
+      return this.selectedRoles.findIndex((role) => role.id === id) + 1;
+    },
+    toggleRole(id) {
+      const index = this.selectedRoleIds.indexOf(id);
+      if (index >= 0) this.selectedRoleIds.splice(index, 1);
+      else this.selectedRoleIds.push(id);
+    },
+    confirmRoles() {
+      this.$emit("choose", this.selectedRoles.map(({ id, name }) => ({ id, name })));
+    },
     trapTab(event) {
       if (event.ctrlKey || event.metaKey) return;
-      const controls = [this.$refs.cancel, ...(this.$refs.seats || [])];
+      const controls = event.currentTarget.querySelectorAll("button:not(:disabled)");
       const first = controls[0];
       const last = controls[controls.length - 1];
       if (document.activeElement === (event.shiftKey ? first : last)) {
@@ -107,6 +196,8 @@ export default {
 </script>
 
 <style scoped lang="scss">
+@use "./wakeTheme" as wake;
+
 .wake-seat-backdrop {
   position: fixed;
   inset: 0;
@@ -114,59 +205,100 @@ export default {
   display: grid;
   place-items: center;
   padding: 10px;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.3);
 }
 .wake-seat-picker {
+  box-sizing: border-box;
   width: min(480px, 100%);
   max-height: 100%;
   overflow: auto;
-  border: 1px solid #484d58;
-  border-radius: 6px;
-  background: #101115;
-  box-shadow: 0 16px 55px #05070bd9;
-  color: #f0f1f4;
+  border: 1px solid wake.$frame;
+  border-radius: 5px;
+  background: wake.$surface;
+  box-shadow: wake.$shadow;
+  color: wake.$text;
   font: 14px/1.4 system-ui, sans-serif;
+  scrollbar-color: #515969 #14161a;
+
+  &.has-roles {
+    width: min(716px, 100%);
+  }
+  button {
+    box-sizing: border-box;
+    min-height: 28px;
+    padding: 3px 8px;
+    border: 1px solid wake.$button-border;
+    border-radius: 3px;
+    background: wake.$button;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: wake.$hover-border;
+      background: wake.$hover;
+    }
+    &[aria-pressed="true"] {
+      border-color: wake.$selected-border;
+      background: wake.$selected;
+      color: wake.$selected-text;
+    }
+    &:focus-visible {
+      outline: 2px solid wake.$focus;
+      outline-offset: 1px;
+    }
+    &:disabled {
+      cursor: default;
+    }
+  }
 }
 .wake-seat-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  border-bottom: 1px solid #383d49;
-  background: linear-gradient(100deg, #24395d, #171a22 48%, #2f1c25);
+  position: relative;
+  display: grid;
+  min-height: 42px;
+  place-items: center;
+  padding-inline: 70px;
+  border-bottom: 1px solid wake.$header-border;
+  background: wake.$header;
 
   h3 {
     margin: 0;
     font: 700 15px/1.4 system-ui, sans-serif;
+    letter-spacing: 0.13em;
   }
   button {
-    padding: 5px 12px;
-    border: 1px solid #586171;
-    border-radius: 4px;
-    background: #1c2029;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
+    position: absolute;
+    right: 8px;
+    font-size: 12px;
   }
 }
-.wake-seat-header button:focus-visible,
-.wake-seat:focus-visible {
-  outline: 2px solid #9bbef5;
-  outline-offset: 2px;
+.wake-picker-body {
+  display: grid;
+}
+.has-roles .wake-picker-body {
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  min-height: min(300px, 52vh);
+}
+.wake-board-pane {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 5px 8px;
 }
 .wake-seat-board {
   position: relative;
-  width: min(calc(100% - 16px), 440px, max(236px, calc(100vh - 76px)));
-  width: min(calc(100% - 16px), 440px, max(236px, calc(100dvh - 76px)));
+  width: min(100%, 440px, max(236px, calc(100vh - 115px)));
+  width: min(100%, 440px, max(236px, calc(100dvh - 115px)));
   aspect-ratio: 1;
-  margin: 5px auto;
-  background: radial-gradient(circle, #1b2434 0%, #101115 68%);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: radial-gradient(circle, wake.$selected 0%, wake.$surface 68%);
 
   &::before {
     position: absolute;
     inset: 11%;
-    border: 1px solid #333c4d;
+    border: 1px solid wake.$separator;
     border-radius: 50%;
     pointer-events: none;
     content: "";
@@ -174,30 +306,29 @@ export default {
 }
 .wake-seat-position {
   position: absolute;
-  width: clamp(24px, var(--seat-size), 68px);
+  width: clamp(21px, var(--seat-size), 68px);
   transform: translate(-50%, -50%);
 }
-.wake-seat {
+.wake-seat-picker .wake-seat {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   width: 100%;
+  min-height: 0;
   aspect-ratio: 1;
-  padding: 2px;
-  border: 1px solid #465061;
+  padding: 1px;
   border-radius: 5px;
-  background: #181d26;
-  color: inherit;
   font: 650 13px/1 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
 
+  &:disabled {
+    color: wake.$muted;
+  }
   img {
     position: absolute;
-    top: 2px;
+    top: 1px;
     width: 70%;
-    height: calc(100% - 15px);
+    height: calc(100% - 13px);
     object-fit: contain;
     pointer-events: none;
   }
@@ -207,10 +338,123 @@ export default {
     font-size: 11px;
   }
 }
+.wake-seat-order,
+.wake-role-order {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 3px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: wake.$action;
+  color: wake.$action-text;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.wake-seat-order {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+}
+.wake-role-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  contain: size;
+  border-left: 1px solid wake.$separator;
+  background: #ffffff03;
+}
+.wake-role-header {
+  flex: none;
+  padding: 10px 12px 7px;
+
+  h4, p {
+    margin: 0;
+  }
+  h4 {
+    color: inherit;
+    font: 650 13px/1.4 system-ui, sans-serif;
+  }
+  p {
+    margin-top: 2px;
+    color: wake.$muted;
+    font-size: 11px;
+  }
+}
+.wake-role-scroll {
+  display: grid;
+  align-content: start;
+  min-height: 0;
+  gap: 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #515969 #14161a;
+  margin: 0;
+  padding: 3px 12px 10px;
+  list-style: none;
+
+  .wake-role {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    min-height: 34px;
+    text-align: left;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  img {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+  }
+}
+.wake-role-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid wake.$separator;
+  color: wake.$muted;
+  font-size: 12px;
+
+  .wake-complete {
+    min-width: 64px;
+    border-color: wake.$action-border;
+    background: wake.$action;
+    color: wake.$action-text;
+    font-weight: 650;
+
+    &:hover:not(:disabled) {
+      background: wake.$action-hover;
+    }
+  }
+}
 .wake-seat-empty {
   margin: 0;
-  padding: 30px;
-  color: #aab2c0;
+  padding: 24px;
+  color: wake.$muted;
   text-align: center;
+}
+
+@media (max-width: 520px) {
+  .has-roles .wake-picker-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .has-roles .wake-seat-board {
+    // Leave space for the scrollable list, title and confirmation controls.
+    width: min(100%, 320px, max(180px, calc(70dvh - 184px)));
+  }
+  .wake-role-pane {
+    contain: none;
+    border-top: 1px solid wake.$separator;
+    border-left: 0;
+  }
+  .wake-role-scroll {
+    max-height: clamp(100px, 30vh, 240px);
+  }
 }
 </style>
