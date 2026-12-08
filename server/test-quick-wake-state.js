@@ -330,7 +330,7 @@ test("预设编辑复用原有存储，去除首尾空白且不覆盖同名项",
   );
   menu.$destroy();
 });
-test("缩略魔典保留剧本顺序但将旅行者置底，选角色时不关联隐藏座位", () => {
+test("缩略魔典可选已翻开和剧本外的角色，保留隐藏座位和剧本顺序", () => {
   const Picker = Vue.extend(load("src/components/modals/WakeSeatPicker.vue", {
     mapState: Vuex.mapState,
     iconMixin: {},
@@ -346,8 +346,9 @@ test("缩略魔典保留剧本顺序但将旅行者置底，选角色时不关�
     { role: first },
     { role: traveler },
     { role: {}, id: "" },
-    { role: { id: "off-script", team: "demon" } },
+    { role: { id: "off-script", name: "剧本外旅行者", team: "traveler" } },
     { role: {}, id: "p6", name: "尚无角色" },
+    { role: { id: "demons", name: "恶魔", team: "demon" } },
   ];
   const store = new Vuex.Store({
     state: {
@@ -369,22 +370,30 @@ test("缩略魔典保留剧本顺序但将旅行者置底，选角色时不关�
   picker.chooseSeat(0);
   assert.deepStrictEqual(picker.selectedRoleIds, []);
   store.state.grimoire.isPublic = false;
-  assert.deepStrictEqual(picker.seats.map(({ icon }) => icon), ["icon:second", "fallback", "icon:traveler", "", "icon:off-script", ""]);
-  assert.deepStrictEqual(picker.seats.map(({ selectable }) => selectable), [true, true, true, false, false, false]);
+  assert.deepStrictEqual(picker.seats.map(({ icon }) => icon), ["icon:second", "fallback", "icon:traveler", "", "icon:off-script", "", "icon:demons"]);
+  assert.deepStrictEqual(picker.seats.map(({ selectable }) => selectable), [true, true, true, false, true, false, false]);
   picker.chooseSeat(3);
   picker.chooseSeat(5);
+  picker.chooseSeat(6);
   assert.deepStrictEqual(picker.selectedRoleIds, []);
-  assert.strictEqual(picker.seats[4].role, null);
+  picker.chooseSeat(4);
+  assert.strictEqual(picker.seats[4].role.name, "剧本外旅行者");
   store.state.session.isReview = true;
   store.state.session.reviewRevealed = [1];
-  assert.deepStrictEqual(picker.seats.map(({ role }) => role && role.id), [null, "first", "traveler", null, null, null]);
+  assert.deepStrictEqual(picker.seats.map(({ role }) => role && role.id), [null, "first", "traveler", null, "off-script", null, null]);
   picker.toggleRole("second");
   picker.chooseSeat(1);
-  assert.strictEqual(picker.order("first"), 2);
+  assert.strictEqual(picker.order("first"), 3);
   assert.deepStrictEqual(initialRoleIds, []);
   assert.deepStrictEqual(events, []);
   picker.confirmRoles();
-  assert.deepStrictEqual(events, [[{ id: "second", name: "A" }, { id: "first", name: "Z" }]]);
+  assert.deepStrictEqual(events[0].roles, [{ id: "off-script", name: "剧本外旅行者" }, { id: "second", name: "A" }, { id: "first", name: "Z" }]);
+  const flippedPicker = new Picker({ store, propsData: { mode: "roles", locallyRevealed: [players[0]] } });
+  store.state.grimoire.isPublic = true;
+  assert.deepStrictEqual(flippedPicker.seats.map(({ selectable }) => selectable), [true, false, false, false, false, false, false]);
+  flippedPicker.chooseSeat(0);
+  assert.strictEqual(flippedPicker.selectedRoles[0].name, "A");
+  flippedPicker.$destroy();
   const seatPicker = new Picker({ store });
   seatPicker.$on("choose", (value) => events.push(value));
   assert(seatPicker.seats.every(({ selectable }) => selectable));
@@ -486,7 +495,10 @@ test("玩家角色选择提交才加入草稿，Esc 只返回子选择器", () =
   };
   component.methods.finishPicker.call(draft, "roles", null);
   assert.deepStrictEqual(selected, []);
-  component.methods.finishPicker.call(draft, "roles", [{ name: "角色乙" }, { name: "角色甲" }]);
+  component.methods.finishPicker.call(draft, "roles", {
+    roles: [{ name: "角色乙" }, { name: "角色甲" }],
+    deselectedIds: [],
+  });
   assert.deepStrictEqual(selected, ["角色乙", "角色甲"]);
   let prevented = false;
   const ctx = {
@@ -516,17 +528,21 @@ test("说书人角色选择保留现有草稿顺序，可取消原有角色并�
   });
   const a = { kind: "role", sourceId: "a", text: "角色甲" };
   const b = { kind: "role", sourceId: "b", text: "角色乙" };
+  const unavailable = { kind: "role", sourceId: "off-script", text: "已离座的旅行者" };
   const quick = { kind: "quick", text: "你得知" };
   const ctx = {
-    fragments: [a, quick, b],
+    fragments: [a, quick, b, unavailable],
     $refs: {},
     addFragment(text, kind, sourceId) {
       this.fragments.push({ kind, sourceId, text });
     },
   };
-  component.methods.finishPicker.call(ctx, "roles", null, ["a", "b"]);
-  assert.deepStrictEqual(ctx.fragments, [a, quick, b]);
-  component.methods.finishPicker.call(ctx, "roles", [{ id: "b", name: "角色乙" }, { id: "c", name: "角色丙" }], ["a", "b"]);
-  assert.deepStrictEqual(ctx.fragments, [quick, b, { kind: "role", sourceId: "c", text: "角色丙" }]);
+  component.methods.finishPicker.call(ctx, "roles", null);
+  assert.deepStrictEqual(ctx.fragments, [a, quick, b, unavailable]);
+  component.methods.finishPicker.call(ctx, "roles", {
+    roles: [{ id: "b", name: "角色乙" }, { id: "c", name: "角色丙" }],
+    deselectedIds: ["a"],
+  });
+  assert.deepStrictEqual(ctx.fragments, [quick, b, unavailable, { kind: "role", sourceId: "c", text: "角色丙" }]);
 });
 console.log(`\n${count} state/component checks passed`);

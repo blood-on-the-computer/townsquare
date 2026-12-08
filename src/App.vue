@@ -28,7 +28,7 @@
       <TownInfo v-if="players.length && !session.nomination"></TownInfo>
       <Vote v-if="session.nomination"></Vote>
     </transition>
-    <TownSquare />
+    <TownSquare ref="townSquare" />
     <Menu ref="menu" @trigger="handleTrigger($event)"></Menu>
     <ImageCropper ref="imageCropper"/>
     <EditionModal />
@@ -62,6 +62,7 @@
       v-if="wakePicker"
       :mode="wakePicker.mode"
       :initial-role-ids="wakePicker.roleIds"
+      :locally-revealed="wakePicker.locallyRevealed"
       @choose="finishWakePicker"
       @cancel="finishWakePicker()"
     />
@@ -225,7 +226,8 @@ export default {
   methods: {
     startWakePicker(origin, { mode, roleIds = [] }) {
       if (!this.modals[origin] || this.wakePicker) return;
-      this.wakePicker = { origin, mode, roleIds };
+      const locallyRevealed = this.$refs.townSquare.locallyRevealedPlayers();
+      this.wakePicker = { origin, mode, roleIds, locallyRevealed };
     },
     cancelWakePicker(origin) {
       if (this.wakePicker && this.wakePicker.origin === origin) {
@@ -234,11 +236,11 @@ export default {
     },
     finishWakePicker(value = null) {
       if (!this.wakePicker) return;
-      const { origin, mode, roleIds } = this.wakePicker;
+      const { origin, mode } = this.wakePicker;
       this.wakePicker = null;
       this.$nextTick(() => {
         if (this.modals[origin]) {
-          this.$refs[origin].finishPicker(mode, value, roleIds);
+          this.$refs[origin].finishPicker(mode, value);
         }
       });
     },

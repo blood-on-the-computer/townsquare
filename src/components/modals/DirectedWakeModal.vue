@@ -449,17 +449,18 @@ export default {
         if (first) first.focus();
       });
     },
-    finishPicker(mode, value, initialRoleIds) {
+    finishPicker(mode, value) {
       if (mode === "players" && value) {
         this.addFragment(value.text, "player", value.id);
       }
       if (mode === "roles" && value) {
-        const selectedIds = new Set(value.map(({ id }) => id));
+        const deselectedIds = new Set(value.deselectedIds);
         this.fragments = this.fragments.filter(
-          ({ kind, sourceId }) => kind !== "role" || !initialRoleIds.includes(sourceId) || selectedIds.has(sourceId),
+          ({ kind, sourceId }) => kind !== "role" || !deselectedIds.has(sourceId),
         );
-        value.forEach(({ id, name }) => {
-          if (!initialRoleIds.includes(id)) this.addFragment(name, "role", id);
+        const existingIds = new Set(this.fragments.filter(({ kind }) => kind === "role").map(({ sourceId }) => sourceId));
+        value.roles.forEach(({ id, name }) => {
+          if (!existingIds.has(id)) this.addFragment(name, "role", id);
         });
       }
       const buttons = this.$refs.pickerButtons;

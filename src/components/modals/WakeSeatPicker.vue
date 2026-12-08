@@ -87,6 +87,8 @@ import { roleIconUrl } from "../../logic/roleIcon";
 import fallbackIcon from "../../assets/icons/custom.png";
 
 const ROLE_TEAMS = ["townsfolk", "outsider", "minion", "demon", "traveler"];
+const isPickableRole = (role) =>
+  ROLE_TEAMS.includes(role.team) && role.id !== `${role.team}s` && !!role.name;
 
 export default {
   name: "WakeSeatPicker",
@@ -94,6 +96,7 @@ export default {
   props: {
     mode: { type: String, default: "players" },
     initialRoleIds: { type: Array, default: () => [] },
+    locallyRevealed: { type: Array, default: () => [] },
   },
   data() {
     return { selectedRoleIds: [...this.initialRoleIds] };
@@ -105,9 +108,7 @@ export default {
       return this.mode === "roles";
     },
     scriptRoles() {
-      const roles = Array.from(this.roles.values()).filter((role) =>
-        ROLE_TEAMS.includes(role.team),
-      );
+      const roles = Array.from(this.roles.values()).filter(isPickableRole);
       return [
         ...roles.filter((role) => role.team !== "traveler"),
         ...roles.filter((role) => role.team === "traveler"),
@@ -117,29 +118,35 @@ export default {
       return new Map(this.scriptRoles.map((role) => [role.id, role]));
     },
     seats() {
-      return this.players.map(({ role, isDead }, index) => {
+      return this.players.map((player, index) => {
+        const { role, isDead } = player;
+        const isHidden = this.grimoire.isPublic
+          ? !this.locallyRevealed.includes(player)
+          : this.session.isReview &&
+            !(this.session.reviewRevealed || []).includes(index) &&
+            !(role && role.team === "traveler" && !isDead);
         // 选人可引用任何座位；选角色才要求座位显示可选角色。
         const canPickPlayer = !this.pickingRoles;
-        if (
-          !role ||
-          !role.id ||
-          this.grimoire.isPublic ||
-          (this.session.isReview &&
-            !(this.session.reviewRevealed || []).includes(index) &&
-            !(role.team === "traveler" && !isDead))
-        ) {
+        if (!role || !role.id || isHidden) {
           return { icon: "", role: null, selectable: canPickPlayer };
         }
-        const scriptRole = this.pickingRoles ? this.scriptRolesById.get(role.id) : null;
+        // The script list is not the full set of roles on the board (e.g. travelers).
+        const availableRole = this.pickingRoles
+          ? this.scriptRolesById.get(role.id) || (isPickableRole(role) ? role : null)
+          : null;
         return {
           icon: this.iconFor(role),
-          role: scriptRole || null,
-          selectable: canPickPlayer || !!scriptRole,
+          role: availableRole,
+          selectable: canPickPlayer || !!availableRole,
         };
       });
     },
     selectedRoles() {
-      return this.selectedRoleIds.map((id) => this.scriptRolesById.get(id)).filter(Boolean);
+      const roleById = new Map(this.scriptRolesById);
+      this.seats.forEach(({ role }) => {
+        if (role) roleById.set(role.id, role);
+      });
+      return this.selectedRoleIds.map((id) => roleById.get(id)).filter(Boolean);
     },
     seatSize() {
       return Math.min(18, 164 / Math.max(this.players.length, 1));
@@ -186,7 +193,10 @@ export default {
       else this.selectedRoleIds.push(id);
     },
     confirmRoles() {
-      this.$emit("choose", this.selectedRoles.map(({ id, name }) => ({ id, name })));
+      this.$emit("choose", {
+        roles: this.selectedRoles.map(({ id, name }) => ({ id, name })),
+        deselectedIds: this.initialRoleIds.filter((id) => !this.selectedRoleIds.includes(id)),
+      });
     },
     trapTab(event) {
       if (event.ctrlKey || event.metaKey) return;
