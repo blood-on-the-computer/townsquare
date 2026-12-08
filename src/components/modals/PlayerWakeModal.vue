@@ -2,6 +2,7 @@
   <Modal
     v-if="modals.playerWake"
     class="pw-modal"
+    :class="{ 'pw-picking': pickingPlayer }"
     name="player-wake"
     :dismissible="!pending.length"
     @close="close"
@@ -87,6 +88,7 @@
                 type="button"
                 v-for="item in pickers"
                 :key="item.id"
+                :data-picker="item.id"
                 :aria-expanded="stage === item.id"
                 @click="openSelector(item.id)"
               >
@@ -99,30 +101,6 @@
             class="pw-picker"
             @select="addReply"
           />
-
-          <div class="pw-picker" v-if="stage === 'players'">
-            <div class="pw-picker-head">
-              <b>按顺序选择玩家</b>
-              <span>已选 {{ selectedPlayerIds.length }} 项</span>
-            </div>
-            <div class="pw-choice-list">
-              <button
-                v-for="player in selectablePlayers"
-                :key="player.id"
-                :class="{ selected: selectedPlayerIds.includes(player.id) }"
-                @click="toggleSelection(selectedPlayerIds, player.id)"
-              >
-                {{ player.seat }}. {{ player.name }}
-                <span v-if="selectedPlayerIds.includes(player.id)">
-                  {{ selectedPlayerIds.indexOf(player.id) + 1 }}
-                </span>
-              </button>
-            </div>
-            <div class="pw-picker-actions">
-              <button class="ghost" @click="stage = 'main'">返回</button>
-              <button @click="confirmMulti('players')">完成</button>
-            </div>
-          </div>
 
           <div class="pw-picker" v-if="stage === 'roles'">
             <div class="pw-picker-head">
@@ -144,7 +122,7 @@
             </div>
             <div class="pw-picker-actions">
               <button class="ghost" @click="stage = 'main'">返回</button>
-              <button @click="confirmMulti('roles')">完成</button>
+              <button @click="confirmRoles">完成</button>
             </div>
           </div>
 
@@ -182,7 +160,7 @@
           }}
         </p>
       </template>
-      <WakeHistory :messages="history" />
+      <WakeHistory :messages="history" collapsible />
     </div>
   </Modal>
 </template>
@@ -205,11 +183,11 @@ const ROLE_TEAMS = ["townsfolk", "outsider", "minion", "demon", "traveler"];
 export default {
   name: "PlayerWakeModal",
   components: { Modal, WakeHistory, WakePresetMenu },
+  props: { pickingPlayer: Boolean },
   data() {
     return {
       stage: "main",
       replyFragments: [],
-      selectedPlayerIds: [],
       selectedRoleIds: [],
       customText: "",
       quickReplies: ["了解", "是", "否"],
@@ -223,7 +201,6 @@ export default {
   },
   computed: {
     ...mapState(["modals", "session", "roles", "quickWake", "grimoire"]),
-    ...mapState("players", ["players"]),
     history() {
       return this.$store.getters["quickWake/currentMessages"].filter(
         (message) => message.targetPlayerId === this.session.playerId,
@@ -242,11 +219,6 @@ export default {
       return !!(
         this.currentMessage && this.currentMessage.replyStatus === "sending"
       );
-    },
-    selectablePlayers() {
-      return this.players
-        .map((player, index) => ({ ...player, seat: index + 1 }))
-        .filter((player) => !!player.id);
     },
     selectableRoles() {
       const values =
@@ -302,7 +274,8 @@ export default {
   },
   methods: {
     handleKeydown(event) {
-      if (!this.modals.playerWake || !this.pending.length) return;
+      if (this.pickingPlayer || !this.modals.playerWake || !this.pending.length)
+        return;
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
@@ -315,7 +288,6 @@ export default {
     resetDraft() {
       this.stage = "main";
       this.replyFragments = [];
-      this.selectedPlayerIds = [];
       this.selectedRoleIds = [];
       this.customText = "";
       this.$store.commit("session/setTyping", false);
@@ -325,34 +297,25 @@ export default {
       this.replyFragments.push({ id: makeId("reply-fragment"), text: word });
     },
     openSelector(type) {
-      this.stage = this.stage === type ? "main" : type;
-      this.selectedPlayerIds = [];
+      this.stage = this.stage === type || type === "players" ? "main" : type;
       this.selectedRoleIds = [];
+      if (type === "players") this.$emit("pick-player");
+    },
+    finishPlayerPicker(player) {
+      if (player) this.addReply(player.text);
+      const trigger = this.$el.querySelector('[data-picker="players"]');
+      if (trigger) trigger.focus();
     },
     toggleSelection(list, id) {
       const index = list.indexOf(id);
       if (index >= 0) list.splice(index, 1);
       else list.push(id);
     },
-    confirmMulti(type) {
-      const fragments = [];
-      if (type === "players") {
-        this.selectedPlayerIds.forEach((id) => {
-          const player = this.selectablePlayers.find((item) => item.id === id);
-          if (player)
-            fragments.push({
-              id: makeId("reply-fragment"),
-              text: `${player.seat}号玩家 ${player.name}`,
-            });
-        });
-      } else {
-        this.selectedRoleIds.forEach((id) => {
-          const role = this.selectableRoles.find((item) => item.id === id);
-          if (role)
-            fragments.push({ id: makeId("reply-fragment"), text: role.name });
-        });
-      }
-      this.replyFragments.push(...fragments);
+    confirmRoles() {
+      this.selectedRoleIds.forEach((id) => {
+        const role = this.selectableRoles.find((item) => item.id === id);
+        if (role) this.addReply(role.name);
+      });
       this.stage = "main";
     },
     confirmCustom() {
@@ -386,6 +349,10 @@ export default {
 </script>
 
 <style scoped lang="scss">
+.pw-modal.pw-picking {
+  display: none;
+}
+
 .pw-modal ::v-deep .modal.player-wake {
   position: relative;
   width: min(580px, 95vw);

@@ -191,27 +191,19 @@ test("预设删除不影响消息快照，切换房间清空发送任务和目�
   assert.strictEqual(store.state.quickWake.outbox.length, 0);
   assert.strictEqual(store.state.quickWake.activeTarget, null);
 });
-test("填空短语的数字零满足必填条件", () => {
+test("说书人常用短语“重新选择目标”只加入草稿", () => {
   const component = load("src/components/modals/DirectedWakeModal.vue", {
     mapState: () => ({}),
     Modal: {},
     WakeHistory: {},
     WakePresetMenu: {},
     StoryWakePhrases: {},
-    QUICK_PHRASES: [],
-    ALIGN_LABEL: {},
-    isSlot: () => false,
-    slotDef: () => ({}),
-    slotKey: () => "",
-    slotLabel: () => "",
-    slotType: () => "",
   });
-  const ctx = {
-    phrase: { slots: [{ key: "n", type: "num" }] },
-    phraseText: "数字是0",
-    picked: { n: 0 },
-  };
-  assert.strictEqual(component.computed.phraseReady.call(ctx), true);
+  const ctx = { ...component.data(), $nextTick() {} };
+  const word = ctx.quickWords.find(({ text }) => text === "重新选择目标");
+  assert.ok(word);
+  component.methods.addFragment.call(ctx, word.text, "quick");
+  assert.strictEqual(component.computed.preview.call(ctx), "重新选择目标");
 });
 test("既有持久化适配器写满或被禁用时回退内存", () => {
   const { createSessionStorage } = require("../src/store/safeStorage");
@@ -292,7 +284,7 @@ test("强制回复的全局同名关闭、背景关闭、其他弹窗均被阻�
   modal.close();
   assert.strictEqual(emits, 0);
 });
-test("双方历史将消息和回复按各自发送时间倒序显示并保留阶段", () => {
+test("双方历史按发送时间正序显示，同一时间消息在回复之前，并保留阶段", () => {
   const component = load("src/components/modals/WakeHistory.vue");
   const entries = component.computed.entries.call({
     messages: [
@@ -309,14 +301,15 @@ test("双方历史将消息和回复按各自发送时间倒序显示并保留�
         },
       },
       { id: "second", content: "第二条", createdAt: "2026-01-01T02:00:00Z" },
+      { id: "third", content: "第三条", createdAt: "2026-01-01T03:00:00Z" },
     ],
   });
   assert.deepStrictEqual(
     entries.map((e) => e.content),
-    ["回复", "第二条", "第一条"],
+    ["第一条", "第二条", "第三条", "回复"],
   );
-  assert.strictEqual(entries[0].phase.label, "第1个白天");
-  assert.strictEqual(entries[2].phase.label, "第1夜");
+  assert.strictEqual(entries[0].phase.label, "第1夜");
+  assert.strictEqual(entries[3].phase.label, "第1个白天");
 });
 test("预设编辑复用原有存储，去除首尾空白且不覆盖同名项", () => {
   const storage = storageFor();

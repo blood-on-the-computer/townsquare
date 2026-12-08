@@ -2,6 +2,7 @@
   <Modal
     v-if="modals.directedWake"
     class="dw-modal"
+    :class="{ 'dw-picking': pickingPlayer }"
     name="directed-wake"
     @close="close"
   >
@@ -38,9 +39,11 @@
           </div>
         </div>
 
+        <WakeHistory :messages="history" />
+
         <div class="dw-notices" role="status">
           <p class="dw-alert error" v-if="targetLeft">
-            该玩家已离座，不能继续发送。已发出的消息仍保留在下方历史中。
+            该玩家已离座，不能继续发送。已发出的消息仍保留在唤醒记录中。
           </p>
           <p class="dw-alert" v-if="session.isReconnecting">
             网络正在重连，发送任务会保留原消息 ID 并重试。
@@ -174,36 +177,8 @@
               <div
                 class="dw-choice-list"
                 role="group"
-                aria-label="按顺序选择玩家"
-                v-if="selector === 'players'"
-              >
-                <button
-                  type="button"
-                  class="dw-key"
-                  v-for="player in selectablePlayers"
-                  :key="player.id"
-                  :aria-pressed="
-                    selectionOrder('player', player.id) ? 'true' : 'false'
-                  "
-                  @click="
-                    toggleSelection(
-                      'player',
-                      player.id,
-                      `${player.seat}号玩家 ${player.name}`,
-                    )
-                  "
-                >
-                  {{ player.seat }}号・{{ player.name }}
-                  <span v-if="selectionOrder('player', player.id)"
-                    >#{{ selectionOrder("player", player.id) }}</span
-                  >
-                </button>
-              </div>
-              <div
-                class="dw-choice-list"
-                role="group"
                 aria-label="按顺序选择角色"
-                v-else-if="selector === 'roles'"
+                v-if="selector === 'roles'"
               >
                 <button
                   type="button"
@@ -258,133 +233,6 @@
             <StoryWakePhrases @select="addFragment($event, 'quick')" />
           </section>
         </div>
-
-        <WakeHistory class="dw-history" :messages="history" />
-
-        <details class="dw-phrases-section">
-          <summary>完整句式</summary>
-          <div class="dw-phrase-content">
-            <div class="dw-section-title" v-if="phrase">
-              <button type="button" class="dw-link" @click="phrase = null">
-                返回句式列表
-              </button>
-            </div>
-
-            <div class="dw-phrase-list" v-if="!phrase">
-              <button
-                type="button"
-                class="dw-key"
-                v-for="item in phrases"
-                :key="item.key"
-                @click="openPhrase(item)"
-              >
-                {{ phrasePreview(item) }}
-              </button>
-            </div>
-
-            <div class="dw-phrase-editor" v-else>
-              <div class="dw-phrase-line">
-                <template v-for="(seg, index) in phrase.seg">
-                  <span :key="'text-' + index" v-if="!isSlot(seg)">{{
-                    seg
-                  }}</span>
-                  <button
-                    type="button"
-                    class="dw-key"
-                    v-else
-                    :key="'slot-' + index"
-                    :class="{
-                      filled: hasPhraseValue(picked[slotKey(seg)]),
-                      active: activeSlot === slotKey(seg),
-                      optional: isOptional(seg),
-                    }"
-                    @click="activeSlot = slotKey(seg)"
-                  >
-                    {{ slotChoice(seg) }}
-                  </button>
-                </template>
-              </div>
-
-              <div class="dw-phrase-options" v-if="activeDef">
-                <template v-if="activeType === 'role'">
-                  <button
-                    type="button"
-                    class="dw-key"
-                    v-for="role in selectableRoles"
-                    :key="role.id"
-                    :class="{
-                      selected:
-                        picked[activeSlot] && picked[activeSlot].id === role.id,
-                    }"
-                    @click="pickPhraseRole(role)"
-                  >
-                    {{ role.name }}
-                  </button>
-                </template>
-                <template v-else-if="activeType === 'align'">
-                  <button
-                    type="button"
-                    class="dw-key"
-                    v-for="align in ['good', 'evil']"
-                    :key="align"
-                    :class="{ selected: picked[activeSlot] === align }"
-                    @click="pickPhraseValue(align)"
-                  >
-                    {{ ALIGN_LABEL[align] }}
-                  </button>
-                </template>
-                <template v-else-if="activeType === 'num'">
-                  <button
-                    type="button"
-                    class="dw-key"
-                    v-for="number in phraseNumbers"
-                    :key="number"
-                    :class="{ selected: picked[activeSlot] === number }"
-                    @click="pickPhraseValue(number)"
-                  >
-                    {{ number }}
-                  </button>
-                </template>
-                <template v-else-if="activeType === 'seat'">
-                  <button
-                    type="button"
-                    class="dw-key"
-                    v-for="number in players.length"
-                    :key="number"
-                    :class="{ selected: picked[activeSlot] === number }"
-                    @click="pickPhraseValue(number)"
-                  >
-                    {{ number }}号
-                  </button>
-                </template>
-                <button
-                  type="button"
-                  class="dw-link"
-                  v-if="
-                    isOptional(
-                      phrase.slots.find((slot) => slot.key === activeSlot),
-                    )
-                  "
-                  @click="$delete(picked, activeSlot)"
-                >
-                  留空
-                </button>
-              </div>
-
-              <div class="dw-phrase-actions">
-                <span>{{ phraseText || "请填空" }}</span>
-                <button
-                  type="button"
-                  class="dw-key"
-                  :disabled="!phraseReady"
-                  @click="addPhrase"
-                >
-                  加入消息
-                </button>
-              </div>
-            </div>
-          </div>
-        </details>
       </div>
     </div>
   </Modal>
@@ -414,15 +262,6 @@ import {
   faUser,
 } from "@fortawesome/free-solid-svg-icons";
 import {
-  ALIGN_LABEL,
-  QUICK_PHRASES,
-  isSlot,
-  slotDef,
-  slotKey,
-  slotLabel,
-  slotType,
-} from "../../logic/phrases";
-import {
   composeText,
   createWakeMessage,
   makeId,
@@ -431,9 +270,6 @@ import {
 } from "../../logic/quickWake";
 
 const ROLE_TEAMS = ["townsfolk", "outsider", "minion", "demon", "traveler"];
-const PHRASE_NUMBERS = Array.from({ length: 13 }, (_, index) => index);
-const hasPhraseValue = (value) =>
-  value !== undefined && value !== null && value !== "";
 
 const ICONS = {
   bell: faBell,
@@ -459,7 +295,7 @@ const QUICK_WORDS = [
   { text: "是", icon: "check" },
   { text: "否", icon: "x" },
   { text: "你得知", icon: "text" },
-  { text: "你的能力未生效", icon: "x" },
+  { text: "重新选择目标", icon: "x" },
 ];
 const PICKERS = [
   { id: "players", label: "玩家", icon: "user" },
@@ -471,6 +307,7 @@ const PICKERS = [
 export default {
   name: "DirectedWakeModal",
   components: { Modal, WakeHistory, WakePresetMenu, StoryWakePhrases },
+  props: { pickingPlayer: Boolean },
   data() {
     return {
       fragments: [],
@@ -479,12 +316,6 @@ export default {
       icons: ICONS,
       quickWords: QUICK_WORDS,
       pickers: PICKERS,
-      phrases: QUICK_PHRASES,
-      phrase: null,
-      picked: {},
-      activeSlot: "",
-      phraseNumbers: PHRASE_NUMBERS,
-      ALIGN_LABEL,
     };
   },
   computed: {
@@ -528,11 +359,6 @@ export default {
         this.quickWake.connected
       );
     },
-    selectablePlayers() {
-      return this.players
-        .map((player, index) => ({ ...player, seat: index + 1 }))
-        .filter((player) => !!player.id);
-    },
     selectableRoles() {
       const values =
         this.roles instanceof Map
@@ -547,40 +373,6 @@ export default {
     currentPhase() {
       return phaseSnapshot(this.grimoire.isNight, this.grimoire.night);
     },
-    activeDef() {
-      return this.phrase && slotDef(this.phrase, this.activeSlot);
-    },
-    activeType() {
-      return this.activeDef ? this.activeDef.type : "";
-    },
-    phraseText() {
-      if (!this.phrase) return "";
-      return this.phrase.seg
-        .map((seg) => {
-          if (!isSlot(seg)) return seg;
-          const value = this.picked[slotKey(seg)];
-          const type = slotType(seg);
-          if (value === undefined || value === null || value === "") return "";
-          if (type === "role") return value.name || "";
-          if (type === "align")
-            return `${ALIGN_LABEL[value] || value}${seg.suffix || ""}`;
-          if (type === "seat") return `${value}号玩家`;
-          return String(value);
-        })
-        .join("");
-    },
-    phraseReady() {
-      if (!this.phrase || !this.phraseText) return false;
-      const slots = this.phrase.slots || [];
-      const requiredFilled = slots
-        .filter((slot) => !slot.optional)
-        .every((slot) => hasPhraseValue(this.picked[slot.key]));
-      const minFilled = this.phrase.minFilled || 0;
-      const filled = slots.filter((slot) =>
-        hasPhraseValue(this.picked[slot.key]),
-      ).length;
-      return requiredFilled && filled >= minFilled;
-    },
   },
   watch: {
     "modals.directedWake"(open) {
@@ -593,9 +385,6 @@ export default {
       this.fragments = [];
       this.customText = "";
       this.selector = "";
-      this.phrase = null;
-      this.picked = {};
-      this.activeSlot = "";
     },
     history: {
       handler() {
@@ -606,6 +395,9 @@ export default {
       },
       deep: true,
     },
+    pickingPlayer(active) {
+      if (!active) this.$nextTick(this.markVisibleRepliesSeen);
+    },
   },
   mounted() {
     this.$nextTick(() => {
@@ -613,10 +405,6 @@ export default {
     });
   },
   methods: {
-    hasPhraseValue,
-    isSlot,
-    slotKey,
-    slotType,
     close() {
       const returnTo = this.target && this.target.returnTo;
       this.$store.commit("toggleModal", "directedWake");
@@ -627,7 +415,7 @@ export default {
     },
     // 说书人正在看该玩家的快捷唤醒窗口时，把该玩家已回复的消息标记为“已查看”
     markVisibleRepliesSeen() {
-      if (!this.modals.directedWake || !this.target) return;
+      if (!this.modals.directedWake || this.pickingPlayer || !this.target) return;
       const list =
         this.$store.getters["quickWake/sentForTarget"](this.target.playerId) ||
         [];
@@ -679,6 +467,11 @@ export default {
       }
       if (this.selector === "custom")
         this.$store.commit("session/setTyping", false);
+      if (type === "players") {
+        this.selector = "";
+        this.$emit("pick-player");
+        return;
+      }
       this.selector = type;
       this.$nextTick(() => {
         const picker = this.$refs.picker;
@@ -687,6 +480,11 @@ export default {
           (picker && picker.querySelector("button:not(:disabled)"));
         if (first) first.focus();
       });
+    },
+    finishPlayerPicker(player) {
+      if (player) this.addFragment(player.text, "player", player.id);
+      const buttons = this.$refs.pickerButtons;
+      if (buttons) buttons.querySelector('[data-picker="players"]').focus();
     },
     closeSelector() {
       const current = this.selector;
@@ -745,62 +543,15 @@ export default {
         this.$store.commit("quickWake/setNotice", error.message);
       }
     },
-    phrasePreview(item) {
-      return item.seg
-        .map((seg) => (isSlot(seg) ? `[${slotLabel(slotType(seg))}]` : seg))
-        .join("");
-    },
-    openPhrase(item) {
-      this.phrase = item;
-      this.picked = {};
-      (item.slots || []).forEach((slot) => {
-        if (slot.default !== undefined) this.picked[slot.key] = slot.default;
-      });
-      this.activeSlot = item.firstSlot || this.firstEmptySlot();
-    },
-    firstEmptySlot() {
-      const empty = (this.phrase.slots || []).find(
-        (slot) => !hasPhraseValue(this.picked[slot.key]),
-      );
-      return (empty || (this.phrase.slots || [])[0] || {}).key || "";
-    },
-    isOptional(seg) {
-      const def =
-        seg && seg.key ? seg : slotDef(this.phrase, slotKey(seg || {}));
-      return !!(def && def.optional);
-    },
-    slotChoice(seg) {
-      const value = this.picked[slotKey(seg)];
-      const type = slotType(seg);
-      if (value === undefined || value === null || value === "")
-        return slotLabel(type);
-      if (type === "role") return value.name;
-      if (type === "align") return ALIGN_LABEL[value];
-      if (type === "seat") return `${value}号`;
-      return String(value);
-    },
-    pickPhraseRole(role) {
-      if (this.activeType !== "role") return;
-      this.$set(this.picked, this.activeSlot, role);
-      this.activeSlot = this.firstEmptySlot();
-    },
-    pickPhraseValue(value) {
-      if (!this.activeDef || this.activeType === "role") return;
-      this.$set(this.picked, this.activeSlot, value);
-      this.activeSlot = this.firstEmptySlot();
-    },
-    addPhrase() {
-      if (!this.phraseReady) return;
-      this.addFragment(this.phraseText, "phrase");
-      this.phrase = null;
-      this.picked = {};
-    },
   },
 };
 </script>
 
 <style scoped lang="scss">
-/* The native Modal owns visibility, dismissal and maximization. */
+.dw-modal.dw-picking {
+  display: none;
+}
+
 .dw-modal ::v-deep .modal.directed-wake {
   position: relative;
   box-sizing: border-box;
@@ -924,8 +675,7 @@ export default {
   }
 
   button,
-  input,
-  summary {
+  input {
     &:focus-visible {
       outline: 2px solid #adcaff;
       outline-offset: 2px;
@@ -1263,8 +1013,7 @@ export default {
     background: #2a303c;
   }
   &[aria-expanded="true"],
-  &[aria-pressed="true"],
-  &.selected {
+  &[aria-pressed="true"] {
     border-color: #61779a;
     background: #29384d;
     color: #eaf1ff;
@@ -1297,8 +1046,7 @@ export default {
   background: #15181e;
 }
 
-.dw-choice-list,
-.dw-phrase-options {
+.dw-choice-list {
   max-height: 160px;
   overflow: auto;
   padding: 3px;
@@ -1328,85 +1076,13 @@ export default {
   }
 }
 
-.dw-phrases-section {
-  padding: 0 var(--dw-inset) 8px;
-  font-size: 12px;
-
-  summary {
-    width: fit-content;
-    padding: 3px 0;
-    color: var(--dw-muted);
-    cursor: pointer;
-
-    &:hover {
-      color: #f0f1f4;
-    }
-  }
-}
-
-.dw-phrase-content {
-  padding: 8px 0 4px;
-}
-
-.dw-phrase-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-
-  button {
-    justify-content: flex-start;
-    text-align: left;
-  }
-}
-
-.dw-phrase-line,
-.dw-phrase-options,
-.dw-phrase-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-}
-
-.dw-phrase-line {
-  padding: 8px;
-  border: 1px solid var(--dw-line);
-  border-radius: 3px;
-  background: #121419;
-
-  .filled {
-    background: #272e3c;
-  }
-  .active {
-    border-color: #97b5e3;
-  }
-  .optional {
-    border-style: dashed;
-  }
-}
-
-.dw-phrase-options {
-  margin-top: 5px;
-}
-.dw-phrase-actions {
-  justify-content: space-between;
-  margin-top: 8px;
-
-  span {
-    color: #c3c9d5;
-    overflow-wrap: anywhere;
-  }
-}
-
 @container dw-panel (max-width: 550px) {
   .dw-compose,
   .dw-story,
-  .dw-context,
-  .dw-phrases-section {
+  .dw-context {
     --dw-inset: 12px;
   }
-  .dw-grid,
-  .dw-phrase-list {
+  .dw-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .dw-story {

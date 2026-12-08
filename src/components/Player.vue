@@ -47,6 +47,14 @@
           @error="onAvatarError"
         >
       </div>
+      <button
+        v-if="pickingWakePlayer && player.id"
+        type="button"
+        class="wake-player-choice"
+        data-wake-player-control
+        :aria-label="wakePlayerLabel"
+        @click.stop="$emit('pick-wake-player', { id: player.id, text: wakePlayerLabel })"
+      ></button>
 
       <div
         class="night-order first"
@@ -336,7 +344,8 @@ export default {
     player: {
       type: Object,
       required: true
-    }
+    },
+    pickingWakePlayer: Boolean
   },
   computed: {
     ...mapState("players", ["players"]),
@@ -344,6 +353,9 @@ export default {
     ...mapGetters({ nightOrder: "players/nightOrder" }),
     index: function() {
       return this.players.indexOf(this.player);
+    },
+    wakePlayerLabel() {
+      return `${this.index + 1}号玩家 ${this.player.name}`;
     },
     // 快捷唤醒铃铛状态（仅说书人）：red/yellow/green/grey，null 不显示
     wakeBellState: function() {
@@ -1007,6 +1019,26 @@ export default {
   pointer-events: none;
   width: 100%;
   height: 100%;
+}
+
+.player > .wake-player-choice {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 2px solid #eabf59;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 6px #17110c;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    outline: 2px solid #ffe6a0;
+    outline-offset: 2px;
+  }
 }
 
 .player .avatar img.on {

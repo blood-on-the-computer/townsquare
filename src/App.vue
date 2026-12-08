@@ -3,9 +3,13 @@
     id="app"
     @keyup="keyup"
     @keydown="keydown"
+    @click.capture="guardWakePlayerClick"
+    @mousedown.capture="guardWakePlayerClick"
+    @contextmenu.capture="guardWakePlayerClick"
     tabindex="-1"
     :class="{
       night: grimoire.isNight,
+      'wake-player-picking': wakePlayerPicker,
       static: grimoire.isStatic
     }"
     :style="{
@@ -28,7 +32,22 @@
       <TownInfo v-if="players.length && !session.nomination"></TownInfo>
       <Vote v-if="session.nomination"></Vote>
     </transition>
-    <TownSquare></TownSquare>
+    <div v-if="wakePlayerPicker" class="wake-player-banner">
+      <span id="wake-player-prompt">点击玩家头像加入草稿</span>
+      <button
+        ref="cancelWakePlayerPicker"
+        type="button"
+        data-wake-player-control
+        aria-describedby="wake-player-prompt"
+        @click="finishWakePlayerPicker()"
+      >
+        取消
+      </button>
+    </div>
+    <TownSquare
+      :picking-wake-player="!!wakePlayerPicker"
+      @pick-wake-player="finishWakePlayerPicker"
+    />
     <Menu ref="menu" @trigger="handleTrigger($event)"></Menu>
     <ImageCropper ref="imageCropper"/>
     <EditionModal />
@@ -47,8 +66,16 @@
     <GroupChatModal/>
     <VersionModal/>
     <QuickWakeModal/>
-    <DirectedWakeModal/>
-    <PlayerWakeModal/>
+    <DirectedWakeModal
+      ref="directedWake"
+      :picking-player="wakePlayerPicker === 'directedWake'"
+      @pick-player="startWakePlayerPicker('directedWake')"
+    />
+    <PlayerWakeModal
+      ref="playerWake"
+      :picking-player="wakePlayerPicker === 'playerWake'"
+      @pick-player="startWakePlayerPicker('playerWake')"
+    />
     <Gradients />
     <!-- 标记自动清理后的撤回条 -->
     <div class="undo-bar" v-if="undoBar">
@@ -123,9 +150,22 @@ export default {
     ...mapState(["grimoire", "session", "lobby", "modals", "quickWake"]),
     ...mapState("players", ["players"])
   },
+  watch: {
+    "modals.directedWake"(open) {
+      if (!open && this.wakePlayerPicker === "directedWake") {
+        this.wakePlayerPicker = null;
+      }
+    },
+    "modals.playerWake"(open) {
+      if (!open && this.wakePlayerPicker === "playerWake") {
+        this.wakePlayerPicker = null;
+      }
+    }
+  },
   data() {
     return {
       version,
+      wakePlayerPicker: null,
       // 标记自动清理的撤回条
       undoBar: null,
       undoTimer: null
@@ -196,6 +236,31 @@ export default {
     if (this.undoTimer) clearTimeout(this.undoTimer);
   },
   methods: {
+    startWakePlayerPicker(origin) {
+      if (!this.modals[origin] || this.wakePlayerPicker) return;
+      this.wakePlayerPicker = origin;
+      this.$nextTick(() => {
+        const cancel = this.$refs.cancelWakePlayerPicker;
+        if (cancel) cancel.focus();
+      });
+    },
+    finishWakePlayerPicker(player = null) {
+      const origin = this.wakePlayerPicker;
+      if (!origin) return;
+      this.wakePlayerPicker = null;
+      this.$nextTick(() => {
+        if (this.modals[origin]) this.$refs[origin].finishPlayerPicker(player);
+      });
+    },
+    guardWakePlayerClick(event) {
+      if (!this.wakePlayerPicker) return;
+      if (
+        event.type !== "contextmenu" &&
+        event.target.closest("[data-wake-player-control]")
+      ) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
     /** 弹出提示条（带撤回按钮），5 秒后自己消失 */
     showUndoBar(payload) {
       if (!payload || !payload.text) return;
@@ -249,6 +314,10 @@ export default {
       });
     },
     keyup({ key, ctrlKey, metaKey, target }) {
+      if (this.wakePlayerPicker) {
+        if (key === "Escape") this.finishWakePlayerPicker();
+        return;
+      }
       if (ctrlKey || metaKey) return;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) && key !== "Escape") return;
       if (this.$store.getters["quickWake/pendingCount"] > 0) return;
@@ -317,8 +386,21 @@ export default {
           break;
       }
     },
-    keydown({ key, ctrlKey, metaKey }) {
+    keydown(event) {
+      const { key, ctrlKey, metaKey, shiftKey } = event;
       if (ctrlKey || metaKey) return;
+      if (this.wakePlayerPicker) {
+        if (key === "Tab") {
+          const controls = Array.from(this.$el.querySelectorAll("[data-wake-player-control]"));
+          if (controls.length) {
+            event.preventDefault();
+            const current = controls.indexOf(document.activeElement);
+            const next = current === -1 ? 0 : current + (shiftKey ? -1 : 1);
+            controls[(next + controls.length) % controls.length].focus();
+          }
+        }
+        return;
+      }
       switch (key.toLocaleLowerCase()) {
         case "f2":
           if (this.session.claimedSeat < 0) return;
@@ -425,6 +507,46 @@ ul {
   &.static *:before {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+#app.wake-player-picking {
+  --wake-player-bar-space: calc(44px + env(safe-area-inset-top, 0px));
+}
+
+.wake-player-banner {
+  position: absolute;
+  z-index: 110;
+  inset: env(safe-area-inset-top, 0px) 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 8px;
+  border-bottom: 1px solid #b58b3f;
+  background: #231c13;
+  color: #fff0c5;
+  font: 600 13px/1.25 system-ui, sans-serif;
+
+  button {
+    flex: none;
+    min-height: 30px;
+    padding: 3px 10px;
+    border: 1px solid #ad8b50;
+    border-radius: 4px;
+    background: #392b19;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: #513b20;
+    }
+    &:focus-visible {
+      outline: 2px solid #fff0c5;
+      outline-offset: 2px;
+    }
   }
 }
 
