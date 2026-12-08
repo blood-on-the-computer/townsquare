@@ -33,7 +33,7 @@
       <Vote v-if="session.nomination"></Vote>
     </transition>
     <div v-if="wakePlayerPicker" class="wake-player-banner">
-      <span id="wake-player-prompt">点击玩家头像加入草稿</span>
+      <span id="wake-player-prompt">请点击玩家头像</span>
       <button
         ref="cancelWakePlayerPicker"
         type="button"
@@ -524,27 +524,27 @@ ul {
   gap: 10px;
   height: 44px;
   padding: 0 8px;
-  border-bottom: 1px solid #b58b3f;
-  background: #231c13;
-  color: #fff0c5;
+  border-bottom: 1px solid #465a78;
+  background: #15181d;
+  color: #f0f3f8;
   font: 600 13px/1.25 system-ui, sans-serif;
 
   button {
     flex: none;
     min-height: 30px;
     padding: 3px 10px;
-    border: 1px solid #ad8b50;
+    border: 1px solid #543241;
     border-radius: 4px;
-    background: #392b19;
+    background: #271d24;
     color: inherit;
     font: inherit;
     cursor: pointer;
 
     &:hover {
-      background: #513b20;
+      background: #3b2530;
     }
     &:focus-visible {
-      outline: 2px solid #fff0c5;
+      outline: 2px solid #9bbef5;
       outline-offset: 2px;
     }
   }

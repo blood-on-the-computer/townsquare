@@ -140,7 +140,7 @@ export default {
   padding: 10px 14px;
   border-top: 1px solid #383b44;
   text-align: left;
-  color: #e4e7ed;
+  color: #fff;
   header {
     display: flex;
     align-items: center;
@@ -159,6 +159,7 @@ export default {
     padding-inline: 5px;
     border-color: transparent;
     background: transparent;
+    color: inherit;
     font: inherit;
 
     span {

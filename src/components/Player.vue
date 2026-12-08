@@ -1028,15 +1028,13 @@ export default {
   width: 100%;
   height: 100%;
   padding: 0;
-  border: 2px solid #eabf59;
+  border: 0;
   border-radius: 50%;
   background: transparent;
-  box-shadow: 0 0 6px #17110c;
   cursor: pointer;
 
-  &:hover,
   &:focus-visible {
-    outline: 2px solid #ffe6a0;
+    outline: 2px solid #9bbef5;
     outline-offset: 2px;
   }
 }
