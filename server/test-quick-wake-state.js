@@ -330,7 +330,7 @@ test("预设编辑复用原有存储，去除首尾空白且不覆盖同名项",
   );
   menu.$destroy();
 });
-test("缩略魔典角色列表沿用剧本顺序，不关联隐藏座位，确认时按点选顺序输出", () => {
+test("缩略魔典保留剧本顺序但将旅行者置底，选角色时不关联隐藏座位", () => {
   const Picker = Vue.extend(load("src/components/modals/WakeSeatPicker.vue", {
     mapState: Vuex.mapState,
     iconMixin: {},
@@ -340,19 +340,21 @@ test("缩略魔典角色列表沿用剧本顺序，不关联隐藏座位，确�
   const first = { id: "first", name: "Z", team: "townsfolk" };
   const second = { id: "second", name: "A", team: "townsfolk" };
   const traveler = { id: "traveler", name: "旅行者", team: "traveler" };
+  const otherTraveler = { id: "traveler-two", name: "另一名旅行者", team: "traveler" };
   const players = [
-    { role: second },
+    { role: second, id: "p1", name: "一号" },
     { role: first },
     { role: traveler },
     { role: {}, id: "" },
     { role: { id: "off-script", team: "demon" } },
+    { role: {}, id: "p6", name: "尚无角色" },
   ];
   const store = new Vuex.Store({
     state: {
       grimoire: { isPublic: true },
       session: { isReview: false, reviewRevealed: [] },
       roles: new Map([
-        ...[first, second, traveler].map((role) => [role.id, role]),
+        ...[traveler, first, otherTraveler, second].map((role) => [role.id, role]),
         ["jinx", { id: "jinx", team: "jinx" }],
       ]),
     },
@@ -362,16 +364,16 @@ test("缩略魔典角色列表沿用剧本顺序，不关联隐藏座位，确�
   const picker = new Picker({ store, propsData: { mode: "roles", initialRoleIds } });
   const events = [];
   picker.$on("choose", (value) => events.push(value));
-  assert.deepStrictEqual(picker.scriptRoles.map(({ id }) => id), ["first", "second", "traveler"]);
+  assert.deepStrictEqual(picker.scriptRoles.map(({ id }) => id), ["first", "second", "traveler", "traveler-two"]);
   assert(picker.seats.every(({ icon, role }) => !icon && !role));
   picker.chooseSeat(0);
   assert.deepStrictEqual(picker.selectedRoleIds, []);
   store.state.grimoire.isPublic = false;
-  assert.deepStrictEqual(picker.seats.map(({ icon }) => icon), ["icon:second", "fallback", "icon:traveler", "", "icon:off-script"]);
+  assert.deepStrictEqual(picker.seats.map(({ icon }) => icon), ["icon:second", "fallback", "icon:traveler", "", "icon:off-script", ""]);
   assert.strictEqual(picker.seats[4].role, null);
   store.state.session.isReview = true;
   store.state.session.reviewRevealed = [1];
-  assert.deepStrictEqual(picker.seats.map(({ role }) => role && role.id), [null, "first", "traveler", null, null]);
+  assert.deepStrictEqual(picker.seats.map(({ role }) => role && role.id), [null, "first", "traveler", null, null, null]);
   picker.toggleRole("second");
   picker.chooseSeat(1);
   assert.strictEqual(picker.order("first"), 2);
@@ -381,8 +383,18 @@ test("缩略魔典角色列表沿用剧本顺序，不关联隐藏座位，确�
   assert.deepStrictEqual(events, [[{ id: "second", name: "A" }, { id: "first", name: "Z" }]]);
   const seatPicker = new Picker({ store });
   seatPicker.$on("choose", (value) => events.push(value));
+  assert.deepStrictEqual(seatPicker.seats.map(({ selectable }) => selectable), [true, true, true, false, true, false]);
   seatPicker.chooseSeat(3);
-  assert.deepStrictEqual(events[1], { id: null, text: "4号座位" });
+  seatPicker.chooseSeat(5);
+  assert.strictEqual(events.length, 1);
+  store.state.grimoire.isPublic = true;
+  assert.deepStrictEqual(seatPicker.seats[0], { icon: "", role: null, selectable: true });
+  seatPicker.chooseSeat(0);
+  seatPicker.chooseSeat(1);
+  assert.deepStrictEqual(events.slice(1), [
+    { id: "p1", text: "1号玩家 一号" },
+    { id: null, text: "2号座位" },
+  ]);
   picker.$destroy();
   seatPicker.$destroy();
 });

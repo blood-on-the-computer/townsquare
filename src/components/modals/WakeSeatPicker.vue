@@ -31,7 +31,7 @@
               <button
                 type="button"
                 class="wake-seat"
-                :disabled="pickingRoles && !seat.role"
+                :disabled="!seat.selectable"
                 :aria-label="`${index + 1}号座位${seat.role ? '：' + seat.role.name : ''}`"
                 :aria-pressed="pickingRoles && seat.role ? String(!!order(seat.role.id)) : null"
                 @click="chooseSeat(index)"
@@ -105,30 +105,36 @@ export default {
       return this.mode === "roles";
     },
     scriptRoles() {
-      // Keep the current script table's insertion order, never sort by name.
-      return Array.from(this.roles.values()).filter((role) =>
+      const roles = Array.from(this.roles.values()).filter((role) =>
         ROLE_TEAMS.includes(role.team),
       );
+      return [
+        ...roles.filter((role) => role.team !== "traveler"),
+        ...roles.filter((role) => role.team === "traveler"),
+      ];
     },
     scriptRolesById() {
       return new Map(this.scriptRoles.map((role) => [role.id, role]));
     },
     seats() {
       return this.players.map(({ role, isDead }, index) => {
-        // 隐藏模式下的单座翻开只存于主魔典，缩略图不自行揭示。
+        const hasRole = !!(role && role.id);
+        // 选人时只检查本地座位是否有角色，不显示被遮挡的身份。
+        const canPickPlayer = !this.pickingRoles && hasRole;
         if (
-          !role ||
-          !role.id ||
+          !hasRole ||
           this.grimoire.isPublic ||
           (this.session.isReview &&
             !(this.session.reviewRevealed || []).includes(index) &&
             !(role.team === "traveler" && !isDead))
         ) {
-          return { icon: "", role: null };
+          return { icon: "", role: null, selectable: canPickPlayer };
         }
+        const scriptRole = this.pickingRoles ? this.scriptRolesById.get(role.id) : null;
         return {
           icon: this.iconFor(role),
-          role: this.pickingRoles ? this.scriptRolesById.get(role.id) || null : null,
+          role: scriptRole || null,
+          selectable: canPickPlayer || !!scriptRole,
         };
       });
     },
@@ -158,16 +164,17 @@ export default {
       };
     },
     chooseSeat(index) {
+      const seat = this.seats[index];
+      if (!seat || !seat.selectable) return;
       if (this.pickingRoles) {
-        const role = this.seats[index].role;
-        if (role) this.toggleRole(role.id);
+        this.toggleRole(seat.role.id);
         return;
       }
       const player = this.players[index];
-      const seat = index + 1;
+      const number = index + 1;
       this.$emit("choose", {
         id: player.id || null,
-        text: player.id ? `${seat}号玩家 ${player.name}` : `${seat}号座位`,
+        text: player.id ? `${number}号玩家 ${player.name}` : `${number}号座位`,
       });
     },
     order(id) {
@@ -293,7 +300,7 @@ export default {
   margin: 0;
   padding: 0;
   list-style: none;
-  background: radial-gradient(circle, wake.$selected 0%, wake.$surface 68%);
+  background: wake.$surface;
 
   &::before {
     position: absolute;
