@@ -1,42 +1,41 @@
 <template>
-  <div ref="list" class="wake-draft" role="group" :aria-label="label">
-    <div
-      v-for="(fragment, index) in fragments"
-      :key="fragment.id"
-      class="wake-draft-fragment"
-      :class="{
-        dragging: drag && drag.active && drag.id === fragment.id,
-        'drop-target': drag && drag.targetId === fragment.id,
-      }"
-      :data-kind="fragment.kind"
-      :data-fragment-id="fragment.id"
-    >
-      <button
-        type="button"
-        class="wake-draft-grip"
-        :disabled="disabled || fragments.length < 2"
-        :aria-label="`排序：${fragment.text}，方向键可移动`"
-        aria-keyshortcuts="ArrowLeft ArrowUp ArrowRight ArrowDown"
-        @pointerdown="startDrag($event, fragment.id)"
-        @pointermove="updateDrag"
-        @pointerup="finishDrag"
-        @pointercancel="cancelDrag"
-        @lostpointercapture="cancelDrag"
-        @keydown="moveByKey($event, index)"
+  <div
+    ref="list"
+    class="wake-draft"
+    role="group"
+    :aria-label="label"
+  >
+    <transition-group name="wake-draft-sort" tag="div" class="wake-draft-flow" :css="false">
+      <div
+        v-for="(fragment, index) in previewFragments"
+        :key="fragment.id"
+        class="wake-draft-fragment"
+        :class="{ dragging: drag && drag.active && drag.id === fragment.id }"
+        :data-kind="fragment.kind"
+        :data-fragment-id="fragment.id"
       >
-        <span class="wake-draft-dots" aria-hidden="true">⠿</span>
-        <span class="wake-draft-text">{{ fragment.text }}</span>
-      </button>
-      <button
-        type="button"
-        class="wake-draft-remove"
-        :disabled="disabled"
-        :aria-label="`移除：${fragment.text}`"
-        @click="remove(index)"
-      >
-        ×
-      </button>
-    </div>
+        <button
+          type="button"
+          class="wake-draft-grip"
+          :disabled="disabled || fragments.length < 2"
+          :aria-label="`排序：${fragment.text}，方向键可移动`"
+          aria-keyshortcuts="ArrowLeft ArrowUp ArrowRight ArrowDown"
+          @pointerdown="startDrag($event, fragment.id)"
+          @keydown="moveByKey($event, index)"
+        >
+          <span class="wake-draft-text">{{ fragment.text }}</span>
+        </button>
+        <button
+          type="button"
+          class="wake-draft-remove"
+          :disabled="disabled"
+          :aria-label="`移除：${fragment.text}`"
+          @click="remove(index)"
+        >
+          ×
+        </button>
+      </div>
+    </transition-group>
     <slot v-if="!fragments.length" />
     <span class="wake-draft-status" aria-live="polite">{{ announcement }}</span>
   </div>
@@ -54,8 +53,15 @@ export default {
   data() {
     return { drag: null, announcement: "" };
   },
+  computed: {
+    previewFragments() {
+      const drag = this.drag;
+      return (drag && this.reordered(drag.id, drag.targetId)) || this.fragments;
+    },
+  },
   watch: {
     "fragments.length"(length, previous) {
+      this.clearDrag();
       if (length > previous) {
         this.$nextTick(() => {
           const list = this.$refs.list;
@@ -64,13 +70,30 @@ export default {
       }
     },
     disabled(value) {
-      if (value) this.drag = null;
+      if (value) this.clearDrag();
     },
+  },
+  beforeDestroy() {
+    this.clearDrag();
   },
   methods: {
     startDrag(event, id) {
       if (this.disabled || this.drag || event.button !== 0 || this.fragments.length < 2) return;
-      event.currentTarget.setPointerCapture(event.pointerId);
+      const list = this.$refs.list;
+      const bounds = list.getBoundingClientRect();
+      // Keep hit zones stable while the visual order is moving underneath the pointer.
+      const slots = Array.from(list.querySelectorAll("[data-fragment-id]"), (block) => {
+        const rect = block.getBoundingClientRect();
+        return {
+          id: block.dataset.fragmentId,
+          left: rect.left - bounds.left,
+          right: rect.right - bounds.left,
+          top: rect.top - bounds.top + list.scrollTop,
+          bottom: rect.bottom - bounds.top + list.scrollTop,
+        };
+      });
+      // Capture on the stable container; moving a keyed block must not release it.
+      list.setPointerCapture(event.pointerId);
       this.drag = {
         id,
         pointerId: event.pointerId,
@@ -78,7 +101,12 @@ export default {
         y: event.clientY,
         active: false,
         targetId: null,
+        slots,
       };
+      window.addEventListener("pointermove", this.updateDrag, true);
+      window.addEventListener("pointerup", this.finishDrag, true);
+      window.addEventListener("pointercancel", this.cancelDrag, true);
+      window.addEventListener("blur", this.clearDrag);
     },
     updateDrag(event) {
       const drag = this.drag;
@@ -94,56 +122,73 @@ export default {
       }
       if (y < bounds.top + 16) list.scrollTop -= 8;
       else if (y > bounds.bottom - 16) list.scrollTop += 8;
-      const hit = document.elementFromPoint(x, y);
-      let target = hit && hit.closest("[data-fragment-id]");
-      if (!target || !list.contains(target)) {
-        // Gaps between wrapped blocks are also valid drop locations.
-        let distance = Infinity;
-        for (const block of list.querySelectorAll("[data-fragment-id]")) {
-          const rect = block.getBoundingClientRect();
-          if (rect.bottom <= bounds.top || rect.top >= bounds.bottom) continue;
-          const dx = Math.max(rect.left - x, 0, x - rect.right);
-          const dy = Math.max(rect.top - y, 0, y - rect.bottom);
-          const current = dx * dx + dy * dy;
-          if (current < distance) {
-            distance = current;
-            target = block;
-          }
+      const left = x - bounds.left;
+      const top = y - bounds.top + list.scrollTop;
+      let targetId = null;
+      let best = Infinity;
+      for (const slot of drag.slots) {
+        const dx = Math.max(slot.left - left, 0, left - slot.right);
+        const dy = Math.max(slot.top - top, 0, top - slot.bottom);
+        const distance = dx * dx + dy * dy;
+        if (distance < best) {
+          best = distance;
+          targetId = slot.id;
         }
       }
-      const targetId = target && list.contains(target) ? target.dataset.fragmentId : null;
       drag.targetId = targetId === drag.id ? null : targetId;
     },
     finishDrag(event) {
       const drag = this.drag;
       if (!drag || drag.pointerId !== event.pointerId) return;
-      this.drag = null;
+      this.clearDrag();
+      const { clientX: x, clientY: y } = event;
+      const bounds = this.$refs.list.getBoundingClientRect();
+      if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return;
       if (drag.active && drag.targetId) this.moveFragment(drag.id, drag.targetId);
     },
     cancelDrag(event) {
-      if (this.drag && this.drag.pointerId === event.pointerId) this.drag = null;
+      if (this.drag && this.drag.pointerId === event.pointerId) this.clearDrag();
+    },
+    clearDrag() {
+      if (!this.drag) return;
+      const { pointerId } = this.drag;
+      this.drag = null;
+      window.removeEventListener("pointermove", this.updateDrag, true);
+      window.removeEventListener("pointerup", this.finishDrag, true);
+      window.removeEventListener("pointercancel", this.cancelDrag, true);
+      window.removeEventListener("blur", this.clearDrag);
+      const list = this.$refs.list;
+      if (list && list.hasPointerCapture(pointerId)) list.releasePointerCapture(pointerId);
     },
     moveByKey(event, index) {
       const delta = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
-      if (!delta || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (this.drag || !delta || event.altKey || event.ctrlKey || event.metaKey) return;
       event.preventDefault();
       const target = this.fragments[index + delta];
       if (target) this.moveFragment(this.fragments[index].id, target.id);
     },
-    moveFragment(id, targetId) {
-      if (this.disabled || id === targetId) return;
+    reordered(id, targetId) {
+      if (!targetId || id === targetId) return null;
       const from = this.fragments.findIndex((fragment) => fragment.id === id);
       const to = this.fragments.findIndex((fragment) => fragment.id === targetId);
-      if (from < 0 || to < 0) return;
+      if (from < 0 || to < 0) return null;
       const ordered = [...this.fragments];
       const [fragment] = ordered.splice(from, 1);
       ordered.splice(to, 0, fragment);
+      return ordered;
+    },
+    moveFragment(id, targetId) {
+      if (this.disabled) return;
+      const ordered = this.reordered(id, targetId);
+      if (!ordered) return;
+      const to = ordered.findIndex((fragment) => fragment.id === id);
+      const fragment = ordered[to];
       this.$emit("reorder", ordered);
       this.announcement = `${fragment.text}已移至第 ${to + 1} 项`;
       this.$nextTick(() => this.focusBlock(to, ".wake-draft-grip"));
     },
     remove(index) {
-      if (this.disabled) return;
+      if (this.disabled || this.drag) return;
       this.$emit("remove", index);
       this.$nextTick(() => {
         if (this.fragments.length) {
@@ -153,7 +198,8 @@ export default {
     },
     focusBlock(index, selector) {
       const list = this.$refs.list;
-      const button = list && list.children[index] && list.children[index].querySelector(selector);
+      const block = list && list.querySelectorAll("[data-fragment-id]")[index];
+      const button = block && block.querySelector(selector);
       if (button) button.focus();
     },
   },
@@ -165,12 +211,7 @@ export default {
 
 .wake-draft {
   position: relative;
-  display: flex;
   box-sizing: border-box;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  align-items: center;
-  gap: 5px;
   min-height: 65px;
   max-height: 141px;
   overflow: auto;
@@ -179,6 +220,20 @@ export default {
   border-radius: 3px;
   background: #090a0d;
   scrollbar-color: #515969 #14161a;
+}
+.wake-draft-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.wake-draft-sort-move {
+  transition: transform 160ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wake-draft-sort-move {
+    transition: none;
+  }
 }
 
 .wake-draft-fragment {
@@ -207,9 +262,7 @@ export default {
     background: #353342;
   }
   &.dragging {
-    opacity: 0.55;
-  }
-  &.drop-target {
+    opacity: 0.8;
     outline: 2px solid wake.$focus;
   }
   button {
@@ -227,7 +280,6 @@ export default {
 .wake-draft-grip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   min-width: 0;
   text-align: left;
   touch-action: none;
@@ -238,14 +290,7 @@ export default {
   }
   &:disabled {
     cursor: default;
-    .wake-draft-dots {
-      opacity: 0.45;
-    }
   }
-}
-.wake-draft-dots {
-  flex: none;
-  color: wake.$muted;
 }
 .wake-draft-text {
   min-width: 0;

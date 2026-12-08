@@ -627,7 +627,9 @@ test("说书人六条短语确认后拆成独立草稿块，取消不回填", ()
   assert.strictEqual(ctx.storySelection, null);
 });
 test("草稿块按 ID 排序，保留内容、类别和发送顺序", () => {
-  const { methods } = load("src/components/modals/WakeDraft.vue");
+  const { computed, methods } = load("src/components/modals/WakeDraft.vue", {
+    window: { removeEventListener() {} },
+  });
   const original = [
     { id: "a", text: "你是", kind: "quick" },
     { id: "b", text: "洗衣妇", kind: "role" },
@@ -637,6 +639,7 @@ test("草稿块按 ID 排序，保留内容、类别和发送顺序", () => {
   const ctx = {
     ...methods,
     fragments: original,
+    $refs: {},
     $emit(event, fragments) { events.push([event, fragments]); this.fragments = fragments; },
     $nextTick() {},
   };
@@ -655,5 +658,19 @@ test("草稿块按 ID 排序，保留内容、类别和发送顺序", () => {
   ctx.cancelDrag({ pointerId: 1 });
   ctx.finishDrag({ pointerId: 1 });
   assert.strictEqual(events.length, 2);
+  ctx.drag = { active: true, pointerId: 1, id: "c", targetId: "b" };
+  const preview = computed.previewFragments.call(ctx);
+  assert.deepStrictEqual(preview, [original[2], original[1], original[0]]);
+  assert.deepStrictEqual(ctx.fragments, [original[1], original[0], original[2]]);
+  ctx.$refs.list = {
+    getBoundingClientRect: () => ({ top: 0, bottom: 100, left: 0, right: 100 }),
+    hasPointerCapture: () => false,
+  };
+  ctx.finishDrag({ pointerId: 1, clientX: 20, clientY: 20 });
+  assert.deepStrictEqual(ctx.fragments, preview);
+  ctx.drag = { active: true, pointerId: 1, id: "b", targetId: "a" };
+  ctx.finishDrag({ pointerId: 1, clientX: -1, clientY: 20 });
+  assert.deepStrictEqual(ctx.fragments, preview);
+  assert.strictEqual(events.length, 3);
 });
 console.log(`\n${count} state/component checks passed`);
