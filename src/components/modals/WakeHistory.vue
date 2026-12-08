@@ -14,7 +14,7 @@
         </button>
         <template v-else>唤醒记录</template>
       </h4>
-      <small>{{ entries.length }} 条 · 最新在下</small>
+      <small>{{ entries.length }} 条</small>
     </header>
     <div
       v-show="!collapsible || expanded"

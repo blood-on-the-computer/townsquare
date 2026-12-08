@@ -48,12 +48,12 @@
         >
       </div>
       <button
-        v-if="pickingWakePlayer && player.id"
+        v-if="pickingWakePlayer"
         type="button"
         class="wake-player-choice"
         data-wake-player-control
         :aria-label="wakePlayerLabel"
-        @click.stop="$emit('pick-wake-player', { id: player.id, text: wakePlayerLabel })"
+        @click.stop="$emit('pick-wake-player', { id: player.id || null, text: wakePlayerLabel })"
       ></button>
 
       <div
@@ -355,7 +355,10 @@ export default {
       return this.players.indexOf(this.player);
     },
     wakePlayerLabel() {
-      return `${this.index + 1}号玩家 ${this.player.name}`;
+      const seat = this.index + 1;
+      return this.player.id
+        ? `${seat}号玩家 ${this.player.name}`
+        : `${seat}号座位`;
     },
     // 快捷唤醒铃铛状态（仅说书人）：red/yellow/green/grey，null 不显示
     wakeBellState: function() {
