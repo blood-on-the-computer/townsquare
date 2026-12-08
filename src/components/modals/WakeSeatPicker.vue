@@ -33,13 +33,13 @@
                 class="wake-seat"
                 :disabled="!seat.selectable"
                 :aria-label="`${index + 1}号座位${seat.role ? '：' + seat.role.name : ''}`"
-                :aria-pressed="pickingRoles && seat.role ? String(!!order(seat.role.id)) : null"
+                :aria-pressed="seat.selectable ? String(!!seatOrder(index)) : null"
                 @click="chooseSeat(index)"
               >
                 <img v-if="seat.icon" :src="seat.icon" alt="" />
                 <span>{{ index + 1 }}</span>
-                <b v-if="seat.role && order(seat.role.id)" class="wake-seat-order" aria-hidden="true">
-                  {{ order(seat.role.id) }}
+                <b v-if="seatOrder(index)" class="wake-seat-order" aria-hidden="true">
+                  {{ seatOrder(index) }}
                 </b>
               </button>
             </li>
@@ -49,7 +49,7 @@
         <section v-if="pickingRoles" class="wake-role-pane" aria-labelledby="wake-role-title">
           <header class="wake-role-header">
             <h4 id="wake-role-title">剧本角色</h4>
-            <p>按剧本顺序排列，可多选</p>
+            <p>{{ single ? "按剧本顺序排列，仅可单选" : "按剧本顺序排列，可多选" }}</p>
           </header>
           <ul v-if="scriptRoles.length" class="wake-role-scroll" tabindex="-1">
             <li v-for="role in scriptRoles" :key="role.id">
@@ -70,10 +70,12 @@
           <p v-else class="wake-seat-empty">当前剧本暂无可选角色</p>
         </section>
       </div>
-      <footer v-if="pickingRoles" class="wake-role-footer">
-        <span aria-live="polite">已选 {{ selectedRoles.length }} 个角色</span>
-        <button type="button" class="wake-complete" @click="confirmRoles">
-          完成
+      <footer class="wake-role-footer">
+        <span aria-live="polite">
+          已选 {{ selectionCount }}{{ single ? " / 1" : "" }} 个{{ pickingRoles ? "角色" : "座位" }}
+        </span>
+        <button type="button" class="wake-complete" :disabled="!canConfirm" @click="confirmSelection">
+          {{ confirmLabel }}
         </button>
       </footer>
     </section>
@@ -97,9 +99,11 @@ export default {
     mode: { type: String, default: "players" },
     initialRoleIds: { type: Array, default: () => [] },
     locallyRevealed: { type: Array, default: () => [] },
+    single: Boolean,
+    confirmLabel: { type: String, default: "完成" },
   },
   data() {
-    return { selectedRoleIds: [...this.initialRoleIds] };
+    return { selectedRoleIds: [...this.initialRoleIds], selectedSeatPlayers: [] };
   },
   computed: {
     ...mapState(["grimoire", "session", "roles"]),
@@ -148,6 +152,23 @@ export default {
       });
       return this.selectedRoleIds.map((id) => roleById.get(id)).filter(Boolean);
     },
+    selectedPlayers() {
+      return this.selectedSeatPlayers.flatMap((player) => {
+        const index = this.players.indexOf(player);
+        if (index < 0) return [];
+        const number = index + 1;
+        return [{
+          id: player.id || null,
+          text: player.id ? `${number}号玩家 ${player.name}` : `${number}号座位`,
+        }];
+      });
+    },
+    selectionCount() {
+      return this.pickingRoles ? this.selectedRoles.length : this.selectedPlayers.length;
+    },
+    canConfirm() {
+      return !!(this.selectionCount || (this.pickingRoles && this.initialRoleIds.length));
+    },
     seatSize() {
       return Math.min(18, 164 / Math.max(this.players.length, 1));
     },
@@ -173,26 +194,32 @@ export default {
     chooseSeat(index) {
       const seat = this.seats[index];
       if (!seat || !seat.selectable) return;
-      if (this.pickingRoles) {
-        this.toggleRole(seat.role.id);
-        return;
-      }
-      const player = this.players[index];
-      const number = index + 1;
-      this.$emit("choose", {
-        id: player.id || null,
-        text: player.id ? `${number}号玩家 ${player.name}` : `${number}号座位`,
-      });
+      if (this.pickingRoles) this.toggleRole(seat.role.id);
+      else this.toggleSelection(this.selectedSeatPlayers, this.players[index]);
     },
     order(id) {
       return this.selectedRoles.findIndex((role) => role.id === id) + 1;
     },
-    toggleRole(id) {
-      const index = this.selectedRoleIds.indexOf(id);
-      if (index >= 0) this.selectedRoleIds.splice(index, 1);
-      else this.selectedRoleIds.push(id);
+    seatOrder(index) {
+      if (!this.pickingRoles) return this.selectedSeatPlayers.indexOf(this.players[index]) + 1;
+      const role = this.seats[index].role;
+      return role ? this.order(role.id) : 0;
     },
-    confirmRoles() {
+    toggleRole(id) {
+      this.toggleSelection(this.selectedRoleIds, id);
+    },
+    toggleSelection(list, item) {
+      const index = list.indexOf(item);
+      if (index >= 0) list.splice(index, 1);
+      else if (this.single) list.splice(0, list.length, item);
+      else list.push(item);
+    },
+    confirmSelection() {
+      if (!this.canConfirm) return;
+      if (!this.pickingRoles) {
+        this.$emit("choose", { players: this.selectedPlayers });
+        return;
+      }
       this.$emit("choose", {
         roles: this.selectedRoles.map(({ id, name }) => ({ id, name })),
         deselectedIds: this.initialRoleIds.filter((id) => !this.selectedRoleIds.includes(id)),
@@ -447,6 +474,10 @@ export default {
 
     &:hover:not(:disabled) {
       background: wake.$action-hover;
+    }
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
   }
 }

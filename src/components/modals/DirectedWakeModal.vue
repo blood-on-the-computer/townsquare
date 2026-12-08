@@ -208,7 +208,7 @@
             <h4 id="dw-story-title">
               <font-awesome-icon :icon="icons.bell" /> 说书人常用
             </h4>
-            <StoryWakePhrases @select="addFragment($event, 'quick')" />
+            <StoryWakePhrases ref="storyPhrases" @select="selectStoryPhrase" />
           </section>
         </div>
       </div>
@@ -289,6 +289,7 @@ export default {
       fragments: [],
       customText: "",
       selector: "",
+      storySelection: null,
       icons: ICONS,
       quickWords: QUICK_WORDS,
       pickers: PICKERS,
@@ -350,6 +351,7 @@ export default {
       this.fragments = [];
       this.customText = "";
       this.selector = "";
+      this.storySelection = null;
     },
     history: {
       handler() {
@@ -449,9 +451,52 @@ export default {
         if (first) first.focus();
       });
     },
+    selectStoryPhrase(phrase) {
+      if (!phrase.steps) {
+        this.addFragment(phrase.text, "quick");
+        return;
+      }
+      if (this.selector === "custom") {
+        this.$store.commit("session/setTyping", false);
+      }
+      this.selector = "";
+      this.storySelection = { phrase, parts: [] };
+      this.openStoryPicker();
+    },
+    openStoryPicker() {
+      const { phrase, parts } = this.storySelection;
+      this.$emit("pick", {
+        mode: phrase.steps[parts.length],
+        single: !!phrase.single,
+        confirmLabel: parts.length + 1 < phrase.steps.length ? "下一步" : "完成",
+      });
+    },
+    finishStoryPicker(mode, value) {
+      const { phrase, parts } = this.storySelection;
+      if (value) {
+        const labels = mode === "players"
+          ? value.players.map(({ text }) => text)
+          : value.roles.map(({ name }) => name);
+        if (labels.length && (!phrase.single || labels.length === 1)) {
+          parts.push(labels.map((label) => `【${label}】`).join(""));
+          if (parts.length < phrase.steps.length) {
+            this.openStoryPicker();
+            return;
+          }
+          this.addFragment(phrase.format(parts), "quick");
+        }
+      }
+      this.storySelection = null;
+      const phrases = this.$refs.storyPhrases;
+      if (phrases) phrases.focusPhrase(phrase.id);
+    },
     finishPicker(mode, value) {
+      if (this.storySelection) {
+        this.finishStoryPicker(mode, value);
+        return;
+      }
       if (mode === "players" && value) {
-        this.addFragment(value.text, "player", value.id);
+        value.players.forEach(({ text, id }) => this.addFragment(text, "player", id));
       }
       if (mode === "roles" && value) {
         const deselectedIds = new Set(value.deselectedIds);

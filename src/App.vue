@@ -61,6 +61,8 @@
     <WakeSeatPicker
       v-if="wakePicker"
       :mode="wakePicker.mode"
+      :single="wakePicker.single"
+      :confirm-label="wakePicker.confirmLabel"
       :initial-role-ids="wakePicker.roleIds"
       :locally-revealed="wakePicker.locallyRevealed"
       @choose="finishWakePicker"
@@ -224,10 +226,10 @@ export default {
     if (this.undoTimer) clearTimeout(this.undoTimer);
   },
   methods: {
-    startWakePicker(origin, { mode, roleIds = [] }) {
+    startWakePicker(origin, { mode, roleIds = [], single = false, confirmLabel }) {
       if (!this.modals[origin] || this.wakePicker) return;
       const locallyRevealed = this.$refs.townSquare.locallyRevealedPlayers();
-      this.wakePicker = { origin, mode, roleIds, locallyRevealed };
+      this.wakePicker = { origin, mode, roleIds, single, confirmLabel, locallyRevealed };
     },
     cancelWakePicker(origin) {
       if (this.wakePicker && this.wakePicker.origin === origin) {

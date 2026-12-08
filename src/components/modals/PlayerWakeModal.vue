@@ -268,7 +268,7 @@ export default {
       }
     },
     finishPicker(mode, value) {
-      if (mode === "players" && value) this.addReply(value.text);
+      if (mode === "players" && value) value.players.forEach(({ text }) => this.addReply(text));
       if (mode === "roles" && value) value.roles.forEach(({ name }) => this.addReply(name));
       const trigger = this.$el.querySelector(`[data-picker="${mode}"]`);
       if (trigger) trigger.focus();

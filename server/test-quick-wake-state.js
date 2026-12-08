@@ -386,7 +386,7 @@ test("缩略魔典可选已翻开和剧本外的角色，保留隐藏座位和�
   assert.strictEqual(picker.order("first"), 3);
   assert.deepStrictEqual(initialRoleIds, []);
   assert.deepStrictEqual(events, []);
-  picker.confirmRoles();
+  picker.confirmSelection();
   assert.deepStrictEqual(events[0].roles, [{ id: "off-script", name: "剧本外旅行者" }, { id: "second", name: "A" }, { id: "first", name: "Z" }]);
   const flippedPicker = new Picker({ store, propsData: { mode: "roles", locallyRevealed: [players[0]] } });
   store.state.grimoire.isPublic = true;
@@ -399,16 +399,34 @@ test("缩略魔典可选已翻开和剧本外的角色，保留隐藏座位和�
   assert(seatPicker.seats.every(({ selectable }) => selectable));
   store.state.grimoire.isPublic = true;
   assert.deepStrictEqual(seatPicker.seats[0], { icon: "", role: null, selectable: true });
+  assert.strictEqual(seatPicker.canConfirm, false);
+  seatPicker.chooseSeat(5);
   seatPicker.chooseSeat(0);
   seatPicker.chooseSeat(1);
+  seatPicker.chooseSeat(0);
   seatPicker.chooseSeat(3);
-  seatPicker.chooseSeat(5);
-  assert.deepStrictEqual(events.slice(1), [
-    { id: "p1", text: "1号玩家 一号" },
+  assert.strictEqual(seatPicker.seatOrder(5), 1);
+  assert.strictEqual(seatPicker.seatOrder(0), 0);
+  assert.strictEqual(seatPicker.seatOrder(3), 3);
+  assert.strictEqual(events.length, 1);
+  seatPicker.confirmSelection();
+  assert.deepStrictEqual(events[1].players, [
+    { id: "p6", text: "6号玩家 尚无角色" },
     { id: null, text: "2号座位" },
     { id: null, text: "4号座位" },
-    { id: "p6", text: "6号玩家 尚无角色" },
   ]);
+  const singleSeat = new Picker({ store, propsData: { single: true } });
+  singleSeat.chooseSeat(0);
+  singleSeat.chooseSeat(3);
+  assert.deepStrictEqual(singleSeat.selectedPlayers, [{ id: null, text: "4号座位" }]);
+  singleSeat.chooseSeat(3);
+  assert.strictEqual(singleSeat.canConfirm, false);
+  singleSeat.$destroy();
+  const singleRole = new Picker({ store, propsData: { mode: "roles", single: true } });
+  singleRole.toggleRole("first");
+  singleRole.toggleRole("second");
+  assert.deepStrictEqual(singleRole.selectedRoleIds, ["second"]);
+  singleRole.$destroy();
   picker.$destroy();
   seatPicker.$destroy();
 });
@@ -544,5 +562,56 @@ test("说书人角色选择保留现有草稿顺序，可取消原有角色并�
     deselectedIds: ["a"],
   });
   assert.deepStrictEqual(ctx.fragments, [quick, b, unavailable, { kind: "role", sourceId: "c", text: "角色丙" }]);
+});
+test("说书人六条短语只在确认全部步骤后拼成一句，取消不回填", () => {
+  const phrases = load("src/components/modals/StoryWakePhrases.vue").data().phrases;
+  const component = load("src/components/modals/DirectedWakeModal.vue", {
+    mapState: () => ({}), Modal: {}, WakeHistory: {}, WakePresetMenu: {}, StoryWakePhrases: {},
+  });
+  const cases = [
+    ["not-in-play", ["roles"], false, "【乙】【甲】不在场。"],
+    ["demon", ["players"], false, "【2号玩家 乙】【1号座位】是恶魔。"],
+    ["minions", ["players"], false, "【2号玩家 乙】【1号座位】是爪牙。"],
+    ["you-are", ["roles"], true, "你是【乙】。"],
+    ["player-is", ["players", "roles"], true, "【2号玩家 乙】是【乙】"],
+    ["ability-affects-you", ["roles"], false, "【乙】【甲】的能力对你生效。"],
+  ];
+  const makeContext = () => ({
+    ...component.data(),
+    ...component.methods,
+    $refs: {},
+    picks: [],
+    $nextTick() {},
+    $emit(event, value) {
+      assert.strictEqual(event, "pick");
+      this.picks.push(value);
+    },
+  });
+  const choiceFor = (mode, single) => mode === "players"
+    ? { players: [{ text: "2号玩家 乙" }, { text: "1号座位" }].slice(0, single ? 1 : 2) }
+    : { roles: [{ name: "乙" }, { name: "甲" }].slice(0, single ? 1 : 2) };
+  cases.forEach(([id, steps, single, expected]) => {
+    const ctx = makeContext();
+    ctx.selectStoryPhrase(phrases.find((phrase) => phrase.id === id));
+    steps.forEach((mode, index) => {
+      assert.deepStrictEqual(ctx.picks[index], {
+        mode, single, confirmLabel: index + 1 < steps.length ? "下一步" : "完成",
+      });
+      assert.deepStrictEqual(ctx.fragments, []);
+      ctx.finishPicker(mode, choiceFor(mode, single));
+    });
+    assert.deepStrictEqual(ctx.fragments.map(({ text }) => text), [expected]);
+    assert.strictEqual(ctx.storySelection, null);
+  });
+  const ctx = makeContext();
+  const plainPhrases = phrases.filter((phrase) => !phrase.steps);
+  assert.strictEqual(plainPhrases.length, 2);
+  plainPhrases.forEach((phrase) => ctx.selectStoryPhrase(phrase));
+  assert.deepStrictEqual(ctx.picks, []);
+  ctx.selectStoryPhrase(phrases.find((phrase) => phrase.id === "player-is"));
+  ctx.finishPicker("players", choiceFor("players", true));
+  ctx.finishPicker("roles", null);
+  assert.deepStrictEqual(ctx.fragments.map(({ text }) => text), plainPhrases.map(({ text }) => text));
+  assert.strictEqual(ctx.storySelection, null);
 });
 console.log(`\n${count} state/component checks passed`);
