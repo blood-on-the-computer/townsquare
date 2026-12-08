@@ -437,7 +437,9 @@ export default {
       if (type === "players" || type === "roles") {
         this.selector = "";
         const roleIds = type === "roles"
-          ? this.fragments.filter(({ kind }) => kind === "role").map(({ sourceId }) => sourceId)
+          ? this.fragments
+              .filter(({ kind, sourceId }) => kind === "role" && sourceId != null)
+              .map(({ sourceId }) => sourceId)
           : [];
         this.$emit("pick", { mode: type, roleIds });
         return;
@@ -466,7 +468,7 @@ export default {
     openStoryPicker() {
       const { phrase, parts } = this.storySelection;
       this.$emit("pick", {
-        mode: phrase.steps[parts.length],
+        mode: phrase.steps[parts.length].mode,
         single: !!phrase.single,
         confirmLabel: parts.length + 1 < phrase.steps.length ? "下一步" : "完成",
       });
@@ -478,12 +480,17 @@ export default {
           ? value.players.map(({ text }) => text)
           : value.roles.map(({ name }) => name);
         if (labels.length && (!phrase.single || labels.length === 1)) {
-          parts.push(labels.map((label) => `【${label}】`).join(""));
+          parts.push(labels);
           if (parts.length < phrase.steps.length) {
             this.openStoryPicker();
             return;
           }
-          this.addFragment(phrase.format(parts), "quick");
+          phrase.steps.forEach(({ mode: stepMode, before, after }, index) => {
+            if (before) this.addFragment(before, "quick");
+            const kind = stepMode === "players" ? "player" : "role";
+            parts[index].forEach((label) => this.addFragment(label, kind));
+            if (after) this.addFragment(after, "quick");
+          });
         }
       }
       this.storySelection = null;

@@ -563,18 +563,18 @@ test("说书人角色选择保留现有草稿顺序，可取消原有角色并�
   });
   assert.deepStrictEqual(ctx.fragments, [quick, b, unavailable, { kind: "role", sourceId: "c", text: "角色丙" }]);
 });
-test("说书人六条短语只在确认全部步骤后拼成一句，取消不回填", () => {
+test("说书人六条短语确认后拆成独立草稿块，取消不回填", () => {
   const phrases = load("src/components/modals/StoryWakePhrases.vue").data().phrases;
   const component = load("src/components/modals/DirectedWakeModal.vue", {
     mapState: () => ({}), Modal: {}, WakeHistory: {}, WakePresetMenu: {}, StoryWakePhrases: {},
   });
   const cases = [
-    ["not-in-play", ["roles"], false, "【乙】【甲】不在场。"],
-    ["demon", ["players"], false, "【2号玩家 乙】【1号座位】是恶魔。"],
-    ["minions", ["players"], false, "【2号玩家 乙】【1号座位】是爪牙。"],
-    ["you-are", ["roles"], true, "你是【乙】。"],
-    ["player-is", ["players", "roles"], true, "【2号玩家 乙】是【乙】"],
-    ["ability-affects-you", ["roles"], false, "【乙】【甲】的能力对你生效。"],
+    ["not-in-play", ["roles"], false, [["role", "乙"], ["role", "甲"], ["quick", "不在场"]]],
+    ["demon", ["players"], false, [["player", "2号玩家 乙"], ["player", "1号座位"], ["quick", "是恶魔"]]],
+    ["minions", ["players"], false, [["player", "2号玩家 乙"], ["player", "1号座位"], ["quick", "是爪牙"]]],
+    ["you-are", ["roles"], true, [["quick", "你是"], ["role", "乙"]]],
+    ["player-is", ["players", "roles"], true, [["player", "2号玩家 乙"], ["quick", "是"], ["role", "乙"]]],
+    ["ability-affects-you", ["roles"], false, [["role", "乙"], ["role", "甲"], ["quick", "的能力对你生效"]]],
   ];
   const makeContext = () => ({
     ...component.data(),
@@ -600,7 +600,12 @@ test("说书人六条短语只在确认全部步骤后拼成一句，取消不�
       assert.deepStrictEqual(ctx.fragments, []);
       ctx.finishPicker(mode, choiceFor(mode, single));
     });
-    assert.deepStrictEqual(ctx.fragments.map(({ text }) => text), [expected]);
+    const blockContents = () => ctx.fragments.map(({ kind, text }) => [kind, text]);
+    assert.deepStrictEqual(blockContents(), expected);
+    ctx.removeFragment(1);
+    assert.deepStrictEqual(blockContents(), expected.filter((_, index) => index !== 1));
+    ctx.openSelector("roles");
+    assert.deepStrictEqual(ctx.picks.at(-1), { mode: "roles", roleIds: [] });
     assert.strictEqual(ctx.storySelection, null);
   });
   const ctx = makeContext();
