@@ -370,6 +370,10 @@ test("缩略魔典保留剧本顺序但将旅行者置底，选角色时不关�
   assert.deepStrictEqual(picker.selectedRoleIds, []);
   store.state.grimoire.isPublic = false;
   assert.deepStrictEqual(picker.seats.map(({ icon }) => icon), ["icon:second", "fallback", "icon:traveler", "", "icon:off-script", ""]);
+  assert.deepStrictEqual(picker.seats.map(({ selectable }) => selectable), [true, true, true, false, false, false]);
+  picker.chooseSeat(3);
+  picker.chooseSeat(5);
+  assert.deepStrictEqual(picker.selectedRoleIds, []);
   assert.strictEqual(picker.seats[4].role, null);
   store.state.session.isReview = true;
   store.state.session.reviewRevealed = [1];
@@ -383,17 +387,18 @@ test("缩略魔典保留剧本顺序但将旅行者置底，选角色时不关�
   assert.deepStrictEqual(events, [[{ id: "second", name: "A" }, { id: "first", name: "Z" }]]);
   const seatPicker = new Picker({ store });
   seatPicker.$on("choose", (value) => events.push(value));
-  assert.deepStrictEqual(seatPicker.seats.map(({ selectable }) => selectable), [true, true, true, false, true, false]);
-  seatPicker.chooseSeat(3);
-  seatPicker.chooseSeat(5);
-  assert.strictEqual(events.length, 1);
+  assert(seatPicker.seats.every(({ selectable }) => selectable));
   store.state.grimoire.isPublic = true;
   assert.deepStrictEqual(seatPicker.seats[0], { icon: "", role: null, selectable: true });
   seatPicker.chooseSeat(0);
   seatPicker.chooseSeat(1);
+  seatPicker.chooseSeat(3);
+  seatPicker.chooseSeat(5);
   assert.deepStrictEqual(events.slice(1), [
     { id: "p1", text: "1号玩家 一号" },
     { id: null, text: "2号座位" },
+    { id: null, text: "4号座位" },
+    { id: "p6", text: "6号玩家 尚无角色" },
   ]);
   picker.$destroy();
   seatPicker.$destroy();

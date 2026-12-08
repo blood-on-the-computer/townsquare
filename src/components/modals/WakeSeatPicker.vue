@@ -118,11 +118,11 @@ export default {
     },
     seats() {
       return this.players.map(({ role, isDead }, index) => {
-        const hasRole = !!(role && role.id);
-        // 选人时只检查本地座位是否有角色，不显示被遮挡的身份。
-        const canPickPlayer = !this.pickingRoles && hasRole;
+        // 选人可引用任何座位；选角色才要求座位显示可选角色。
+        const canPickPlayer = !this.pickingRoles;
         if (
-          !hasRole ||
+          !role ||
+          !role.id ||
           this.grimoire.isPublic ||
           (this.session.isReview &&
             !(this.session.reviewRevealed || []).includes(index) &&
