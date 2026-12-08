@@ -330,11 +330,48 @@ test("预设编辑复用原有存储，去除首尾空白且不覆盖同名项",
   );
   menu.$destroy();
 });
+test("缩略魔典不显示被遮挡的角色，选空座不伪造玩家身份", () => {
+  const component = load("src/components/modals/WakeSeatPicker.vue", {
+    mapState: Vuex.mapState,
+    iconMixin: {},
+    roleIconUrl: (role) => `icon:${role.id}`,
+  });
+  const context = {
+    players: [
+      { role: { id: "hidden", team: "demon" } },
+      { role: { id: "public", team: "townsfolk" } },
+      { role: { id: "traveler", team: "traveler" } },
+      { role: {}, id: "" },
+    ],
+    grimoire: { isPublic: true },
+    session: { isReview: false, reviewRevealed: [] },
+  };
+  const icons = () => component.computed.visibleIcons.call(context);
+  assert.deepStrictEqual(icons(), ["", "", "", ""]);
+  context.grimoire.isPublic = false;
+  assert.deepStrictEqual(icons(), [
+    "icon:hidden",
+    "icon:public",
+    "icon:traveler",
+    "",
+  ]);
+  context.session = { isReview: true, reviewRevealed: [1] };
+  assert.deepStrictEqual(icons(), ["", "icon:public", "icon:traveler", ""]);
+  const events = [];
+  component.methods.choose.call(
+    { $emit: (...args) => events.push(args) },
+    context.players[3],
+    3,
+  );
+  assert.deepStrictEqual(events, [["choose", { id: null, text: "4号座位" }]]);
+});
+
 test("新增Vue模板可编译（不替代浏览器视觉验收）", () => {
   const compiler = require("vue-template-compiler");
   for (const name of [
     "PlayerWakeModal",
     "DirectedWakeModal",
+    "WakeSeatPicker",
     "WakeHistory",
     "WakePresetMenu",
     "StoryWakePhrases",

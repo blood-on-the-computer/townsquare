@@ -3,13 +3,9 @@
     id="app"
     @keyup="keyup"
     @keydown="keydown"
-    @click.capture="guardWakePlayerClick"
-    @mousedown.capture="guardWakePlayerClick"
-    @contextmenu.capture="guardWakePlayerClick"
     tabindex="-1"
     :class="{
       night: grimoire.isNight,
-      'wake-player-picking': wakePlayerPicker,
       static: grimoire.isStatic
     }"
     :style="{
@@ -32,22 +28,7 @@
       <TownInfo v-if="players.length && !session.nomination"></TownInfo>
       <Vote v-if="session.nomination"></Vote>
     </transition>
-    <div v-if="wakePlayerPicker" class="wake-player-banner">
-      <span id="wake-player-prompt">请点击玩家头像</span>
-      <button
-        ref="cancelWakePlayerPicker"
-        type="button"
-        data-wake-player-control
-        aria-describedby="wake-player-prompt"
-        @click="finishWakePlayerPicker()"
-      >
-        取消
-      </button>
-    </div>
-    <TownSquare
-      :picking-wake-player="!!wakePlayerPicker"
-      @pick-wake-player="finishWakePlayerPicker"
-    />
+    <TownSquare />
     <Menu ref="menu" @trigger="handleTrigger($event)"></Menu>
     <ImageCropper ref="imageCropper"/>
     <EditionModal />
@@ -75,6 +56,11 @@
       ref="playerWake"
       :picking-player="wakePlayerPicker === 'playerWake'"
       @pick-player="startWakePlayerPicker('playerWake')"
+    />
+    <WakeSeatPicker
+      v-if="wakePlayerPicker"
+      @choose="finishWakePlayerPicker"
+      @cancel="finishWakePlayerPicker()"
     />
     <Gradients />
     <!-- 标记自动清理后的撤回条 -->
@@ -115,6 +101,7 @@ import VersionModal from "./components/modals/VersionModal.vue";
 import QuickWakeModal from "./components/modals/QuickWakeModal.vue";
 import DirectedWakeModal from "./components/modals/DirectedWakeModal.vue";
 import PlayerWakeModal from "./components/modals/PlayerWakeModal.vue";
+import WakeSeatPicker from "./components/modals/WakeSeatPicker.vue";
 import WorldLobby from "./components/WorldLobby.vue";
 
 export default {
@@ -144,6 +131,7 @@ export default {
     QuickWakeModal,
     DirectedWakeModal,
     PlayerWakeModal,
+    WakeSeatPicker,
     Gradients
   },
   computed: {
@@ -239,10 +227,6 @@ export default {
     startWakePlayerPicker(origin) {
       if (!this.modals[origin] || this.wakePlayerPicker) return;
       this.wakePlayerPicker = origin;
-      this.$nextTick(() => {
-        const cancel = this.$refs.cancelWakePlayerPicker;
-        if (cancel) cancel.focus();
-      });
     },
     finishWakePlayerPicker(player = null) {
       const origin = this.wakePlayerPicker;
@@ -251,15 +235,6 @@ export default {
       this.$nextTick(() => {
         if (this.modals[origin]) this.$refs[origin].finishPlayerPicker(player);
       });
-    },
-    guardWakePlayerClick(event) {
-      if (!this.wakePlayerPicker) return;
-      if (
-        event.type !== "contextmenu" &&
-        event.target.closest("[data-wake-player-control]")
-      ) return;
-      event.preventDefault();
-      event.stopPropagation();
     },
     /** 弹出提示条（带撤回按钮），5 秒后自己消失 */
     showUndoBar(payload) {
@@ -387,20 +362,9 @@ export default {
       }
     },
     keydown(event) {
-      const { key, ctrlKey, metaKey, shiftKey } = event;
+      const { key, ctrlKey, metaKey } = event;
       if (ctrlKey || metaKey) return;
-      if (this.wakePlayerPicker) {
-        if (key === "Tab") {
-          const controls = Array.from(this.$el.querySelectorAll("[data-wake-player-control]"));
-          if (controls.length) {
-            event.preventDefault();
-            const current = controls.indexOf(document.activeElement);
-            const next = current === -1 ? 0 : current + (shiftKey ? -1 : 1);
-            controls[(next + controls.length) % controls.length].focus();
-          }
-        }
-        return;
-      }
+      if (this.wakePlayerPicker) return;
       switch (key.toLocaleLowerCase()) {
         case "f2":
           if (this.session.claimedSeat < 0) return;
@@ -507,46 +471,6 @@ ul {
   &.static *:before {
     transition: none !important;
     animation: none !important;
-  }
-}
-
-#app.wake-player-picking {
-  --wake-player-bar-space: calc(44px + env(safe-area-inset-top, 0px));
-}
-
-.wake-player-banner {
-  position: absolute;
-  z-index: 110;
-  inset: env(safe-area-inset-top, 0px) 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: 44px;
-  padding: 0 8px;
-  border-bottom: 1px solid #465a78;
-  background: #15181d;
-  color: #f0f3f8;
-  font: 600 13px/1.25 system-ui, sans-serif;
-
-  button {
-    flex: none;
-    min-height: 30px;
-    padding: 3px 10px;
-    border: 1px solid #543241;
-    border-radius: 4px;
-    background: #271d24;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-
-    &:hover {
-      background: #3b2530;
-    }
-    &:focus-visible {
-      outline: 2px solid #9bbef5;
-      outline-offset: 2px;
-    }
   }
 }
 

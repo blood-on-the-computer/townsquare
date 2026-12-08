@@ -47,15 +47,6 @@
           @error="onAvatarError"
         >
       </div>
-      <button
-        v-if="pickingWakePlayer"
-        type="button"
-        class="wake-player-choice"
-        data-wake-player-control
-        :aria-label="wakePlayerLabel"
-        @click.stop="$emit('pick-wake-player', { id: player.id || null, text: wakePlayerLabel })"
-      ></button>
-
       <div
         class="night-order first"
         v-if="nightOrder.get(player).first && grimoire.isNightOrder"
@@ -344,8 +335,7 @@ export default {
     player: {
       type: Object,
       required: true
-    },
-    pickingWakePlayer: Boolean
+    }
   },
   computed: {
     ...mapState("players", ["players"]),
@@ -353,12 +343,6 @@ export default {
     ...mapGetters({ nightOrder: "players/nightOrder" }),
     index: function() {
       return this.players.indexOf(this.player);
-    },
-    wakePlayerLabel() {
-      const seat = this.index + 1;
-      return this.player.id
-        ? `${seat}号玩家 ${this.player.name}`
-        : `${seat}号座位`;
     },
     // 快捷唤醒铃铛状态（仅说书人）：red/yellow/green/grey，null 不显示
     wakeBellState: function() {
@@ -1022,24 +1006,6 @@ export default {
   pointer-events: none;
   width: 100%;
   height: 100%;
-}
-
-.player > .wake-player-choice {
-  position: absolute;
-  inset: 0;
-  z-index: 30;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid #9bbef5;
-    outline-offset: 2px;
-  }
 }
 
 .player .avatar img.on {

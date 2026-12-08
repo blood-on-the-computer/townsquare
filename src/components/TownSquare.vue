@@ -4,7 +4,6 @@
     class="square"
     :class="{
       public: grimoire.isPublic,
-      'wake-player-picker-active': pickingWakePlayer,
       review: session.isReview,
       spectator: session.isSpectator,
       vote: session.nomination
@@ -16,8 +15,6 @@
         v-for="(player, index) in players"
         :key="index"
         :player="player"
-        :picking-wake-player="pickingWakePlayer"
-        @pick-wake-player="$emit('pick-wake-player', $event)"
         @trigger="handleTrigger(index, $event)"
         :class="{
           from: Math.max(swap, move, nominate) === index,
@@ -198,7 +195,6 @@ export default {
     RoleModal,
     ReminderModal
   },
-  props: { pickingWakePlayer: Boolean },
   computed: {
     ...mapGetters({ nightOrder: "players/nightOrder" }),
     ...mapState(["grimoire", "roles", "session"]),
@@ -712,11 +708,6 @@ export default {
   justify-content: center;
   flex-direction: row;
   position: relative;
-}
-
-#townsquare.wake-player-picker-active {
-  height: calc(100% - var(--wake-player-bar-space));
-  align-self: flex-end;
 }
 
 .circle {
