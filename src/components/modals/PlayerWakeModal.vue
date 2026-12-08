@@ -55,22 +55,20 @@
           </button>
         </div>
         <fieldset class="pw-editor" :disabled="isSending" aria-label="回复选项">
-          <div class="pw-reply-preview">
-            <div v-if="replyFragments.length">
-              <button
-                v-for="(fragment, index) in replyFragments"
-                :key="fragment.id"
-                @click="replyFragments.splice(index, 1)"
-              >
-                {{ fragment.text }} <b>×</b>
-              </button>
-            </div>
-            <em v-else>点击常用回复，或从「添加」中选用内容。</em>
-          </div>
+          <WakeDraft
+            v-model="replyFragments"
+            class="pw-reply-preview"
+            label="回复草稿内容"
+            :disabled="isSending"
+            @remove="replyFragments.splice($event, 1)"
+            @empty-focus="focusCommon"
+          >
+            <span class="pw-placeholder">点击常用回复，或从「添加」中选用内容。</span>
+          </WakeDraft>
 
           <div class="pw-main-actions">
             <span>常用</span>
-            <div>
+            <div ref="common">
               <button
                 type="button"
                 v-for="word in quickReplies"
@@ -99,7 +97,7 @@
           <WakePresetMenu
             v-if="stage === 'preset'"
             class="pw-picker"
-            @select="addReply"
+            @select="addReply($event, 'preset')"
           />
 
           <form
@@ -144,6 +142,7 @@
 <script>
 import { mapState } from "vuex";
 import Modal from "./Modal";
+import WakeDraft from "./WakeDraft";
 import WakeHistory from "./WakeHistory";
 import WakePresetMenu from "./WakePresetMenu";
 import {
@@ -156,7 +155,7 @@ import {
 
 export default {
   name: "PlayerWakeModal",
-  components: { Modal, WakeHistory, WakePresetMenu },
+  components: { Modal, WakeDraft, WakeHistory, WakePresetMenu },
   props: { picking: Boolean },
   data() {
     return {
@@ -255,9 +254,13 @@ export default {
       this.customText = "";
       this.$store.commit("session/setTyping", false);
     },
-    addReply(word) {
+    focusCommon() {
+      const common = this.$refs.common;
+      if (common) common.firstElementChild.focus();
+    },
+    addReply(word, kind = "quick") {
       if (!word || this.isSending) return;
-      this.replyFragments.push({ id: makeId("reply-fragment"), text: word });
+      this.replyFragments.push({ id: makeId("reply-fragment"), text: word, kind });
     },
     openSelector(type) {
       if (type === "players" || type === "roles") {
@@ -268,15 +271,15 @@ export default {
       }
     },
     finishPicker(mode, value) {
-      if (mode === "players" && value) value.players.forEach(({ text }) => this.addReply(text));
-      if (mode === "roles" && value) value.roles.forEach(({ name }) => this.addReply(name));
+      if (mode === "players" && value) value.players.forEach(({ text }) => this.addReply(text, "player"));
+      if (mode === "roles" && value) value.roles.forEach(({ name }) => this.addReply(name, "role"));
       const trigger = this.$el.querySelector(`[data-picker="${mode}"]`);
       if (trigger) trigger.focus();
     },
     confirmCustom() {
       const text = normalizeText(this.customText, 1000);
       if (!text) return;
-      this.addReply(text);
+      this.addReply(text, "custom");
       this.customText = "";
       this.stage = "main";
       this.$store.commit("session/setTyping", false);
@@ -385,7 +388,7 @@ export default {
 .pw-queue,
 .pw-main-actions > span,
 .pw-note,
-.pw-reply-preview em {
+.pw-placeholder {
   font-size: 12px;
   color: wake.$muted;
 }
@@ -447,23 +450,14 @@ export default {
 }
 .pw-reply-preview {
   margin: 0 14px 9px;
-  border: 1px solid #393e48;
-  background: #0b0c10;
-  padding: 7px;
   min-height: 42px;
   max-height: 130px;
-  overflow: auto;
 }
-.pw-reply-preview div,
 .pw-main-actions > div,
 .pw-picker-actions {
   display: flex;
   gap: 5px;
   flex-wrap: wrap;
-}
-.pw-reply-preview button {
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }
 .pw-main-actions > span {
   width: 32px;

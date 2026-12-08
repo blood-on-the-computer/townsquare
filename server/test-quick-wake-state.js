@@ -195,6 +195,7 @@ test("说书人常用短语“重新选择目标”只加入草稿", () => {
   const component = load("src/components/modals/DirectedWakeModal.vue", {
     mapState: () => ({}),
     Modal: {},
+    WakeDraft: {},
     WakeHistory: {},
     WakePresetMenu: {},
     StoryWakePhrases: {},
@@ -437,6 +438,7 @@ test("新增Vue模板可编译（不替代浏览器视觉验收）", () => {
     "PlayerWakeModal",
     "DirectedWakeModal",
     "WakeSeatPicker",
+    "WakeDraft",
     "WakeHistory",
     "WakePresetMenu",
     "StoryWakePhrases",
@@ -500,6 +502,7 @@ test("玩家角色选择提交才加入草稿，Esc 只返回子选择器", () =
   const component = load("src/components/modals/PlayerWakeModal.vue", {
     mapState: () => ({}),
     Modal: {},
+    WakeDraft: {},
     WakeHistory: {},
     WakePresetMenu: {},
   });
@@ -508,7 +511,7 @@ test("玩家角色选择提交才加入草稿，Esc 只返回子选择器", () =
   assert.deepStrictEqual(options.pickers.map((item) => item.label), ["玩家", "角色", "自定义", "预设"]);
   const selected = [];
   const draft = {
-    addReply: (text) => selected.push(text),
+    addReply: (text, kind) => selected.push([text, kind]),
     $el: { querySelector: () => null },
   };
   component.methods.finishPicker.call(draft, "roles", null);
@@ -517,7 +520,9 @@ test("玩家角色选择提交才加入草稿，Esc 只返回子选择器", () =
     roles: [{ name: "角色乙" }, { name: "角色甲" }],
     deselectedIds: [],
   });
-  assert.deepStrictEqual(selected, ["角色乙", "角色甲"]);
+  assert.deepStrictEqual(selected, [["角色乙", "role"], ["角色甲", "role"]]);
+  component.methods.finishPicker.call(draft, "players", { players: [{ text: "2号玩家" }] });
+  assert.deepStrictEqual(selected.at(-1), ["2号玩家", "player"]);
   let prevented = false;
   const ctx = {
     modals: { playerWake: true },
@@ -540,6 +545,7 @@ test("说书人角色选择保留现有草稿顺序，可取消原有角色并�
   const component = load("src/components/modals/DirectedWakeModal.vue", {
     mapState: () => ({}),
     Modal: {},
+    WakeDraft: {},
     WakeHistory: {},
     WakePresetMenu: {},
     StoryWakePhrases: {},
@@ -567,6 +573,7 @@ test("说书人六条短语确认后拆成独立草稿块，取消不回填", ()
   const phrases = load("src/components/modals/StoryWakePhrases.vue").data().phrases;
   const component = load("src/components/modals/DirectedWakeModal.vue", {
     mapState: () => ({}), Modal: {}, WakeHistory: {}, WakePresetMenu: {}, StoryWakePhrases: {},
+    WakeDraft: {},
   });
   const cases = [
     ["not-in-play", ["roles"], false, [["role", "乙"], ["role", "甲"], ["quick", "不在场"]]],
@@ -618,5 +625,35 @@ test("说书人六条短语确认后拆成独立草稿块，取消不回填", ()
   ctx.finishPicker("roles", null);
   assert.deepStrictEqual(ctx.fragments.map(({ text }) => text), plainPhrases.map(({ text }) => text));
   assert.strictEqual(ctx.storySelection, null);
+});
+test("草稿块按 ID 排序，保留内容、类别和发送顺序", () => {
+  const { methods } = load("src/components/modals/WakeDraft.vue");
+  const original = [
+    { id: "a", text: "你是", kind: "quick" },
+    { id: "b", text: "洗衣妇", kind: "role" },
+    { id: "c", text: "你是", kind: "custom" },
+  ];
+  const events = [];
+  const ctx = {
+    ...methods,
+    fragments: original,
+    $emit(event, fragments) { events.push([event, fragments]); this.fragments = fragments; },
+    $nextTick() {},
+  };
+  ctx.moveFragment("a", "c");
+  assert.deepStrictEqual(events[0], ["reorder", [original[1], original[2], original[0]]]);
+  assert.strictEqual(logic.composeText(ctx.fragments), "洗衣妇 你是 你是");
+  ctx.moveByKey({ key: "ArrowLeft", preventDefault() {} }, 2);
+  assert.deepStrictEqual(ctx.fragments, [original[1], original[0], original[2]]);
+  ctx.moveFragment("missing", "b");
+  ctx.disabled = true;
+  ctx.moveFragment("a", "b");
+  ctx.remove(0);
+  assert.strictEqual(events.length, 2);
+  ctx.disabled = false;
+  ctx.drag = { active: true, pointerId: 1, id: "a", targetId: "b" };
+  ctx.cancelDrag({ pointerId: 1 });
+  ctx.finishDrag({ pointerId: 1 });
+  assert.strictEqual(events.length, 2);
 });
 console.log(`\n${count} state/component checks passed`);

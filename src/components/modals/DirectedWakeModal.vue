@@ -87,28 +87,15 @@
                 </button>
               </div>
             </div>
-            <div
-              class="dw-preview"
-              ref="draft"
-              role="group"
-              aria-label="草稿内容"
+            <WakeDraft
+              v-model="fragments"
+              @remove="removeFragment"
+              @empty-focus="focusCommon"
             >
-              <button
-                type="button"
-                class="dw-fragment"
-                v-for="(fragment, index) in fragments"
-                :key="fragment.id"
-                :data-kind="fragment.kind"
-                :aria-label="'移除：' + fragment.text"
-                @click="removeFragment(index, true)"
-              >
-                <span>{{ fragment.text }}</span>
-                <font-awesome-icon :icon="icons.x" />
-              </button>
-              <span class="dw-placeholder" v-if="!fragments.length">
+              <span class="dw-placeholder">
                 点击快捷消息，或从「添加」中选用预设。
               </span>
-            </div>
+            </WakeDraft>
             <p class="dw-draft-count" v-if="fragments.length">
               已添加 {{ fragments.length }} 项
             </p>
@@ -219,6 +206,7 @@
 <script>
 import { mapState } from "vuex";
 import Modal from "./Modal";
+import WakeDraft from "./WakeDraft";
 import WakeHistory from "./WakeHistory";
 import WakePresetMenu from "./WakePresetMenu";
 import StoryWakePhrases from "./StoryWakePhrases";
@@ -282,7 +270,7 @@ const PICKERS = [
 
 export default {
   name: "DirectedWakeModal",
-  components: { Modal, WakeHistory, WakePresetMenu, StoryWakePhrases },
+  components: { Modal, WakeDraft, WakeHistory, WakePresetMenu, StoryWakePhrases },
   props: { picking: Boolean },
   data() {
     return {
@@ -402,22 +390,9 @@ export default {
         kind,
         sourceId,
       });
-      this.$nextTick(() => {
-        const draft = this.$refs.draft;
-        if (draft) draft.scrollTop = draft.scrollHeight;
-      });
     },
-    removeFragment(index, restoreFocus = false) {
+    removeFragment(index) {
       this.fragments.splice(index, 1);
-      if (restoreFocus) {
-        this.$nextTick(() => {
-          const draft = this.$refs.draft;
-          const token =
-            draft && draft.children[Math.min(index, this.fragments.length - 1)];
-          if (token) token.focus();
-          else this.focusCommon();
-        });
-      }
     },
     focusCommon() {
       const common = this.$refs.common;
@@ -867,8 +842,7 @@ export default {
 
 .dw-link,
 .dw-send,
-.dw-key,
-.dw-fragment {
+.dw-key {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -918,61 +892,10 @@ export default {
   }
 }
 
-.dw-preview {
-  display: flex;
-  box-sizing: border-box;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  align-items: center;
-  gap: 5px;
-  min-height: 65px;
-  max-height: 141px;
-  overflow: auto;
-  padding: 8px;
-  border: 1px solid #383d47;
-  border-radius: 3px;
-  background: #090a0d;
-  scrollbar-color: #515969 #14161a;
-}
-
 .dw-placeholder {
   padding: 3px 2px;
   color: #a0a6b0;
   font-size: 12px;
-}
-
-.dw-fragment {
-  max-width: 100%;
-  min-width: 0;
-  gap: 7px;
-  padding: 4px 7px;
-  border-color: #4a5467;
-  background: #232c3a;
-  color: inherit;
-  text-align: left;
-
-  &[data-kind="role"] {
-    border-color: #564e63;
-    background: #30283a;
-  }
-  &[data-kind="custom"],
-  &[data-kind="preset"] {
-    border-color: #494f5b;
-    background: #272a32;
-  }
-  &:hover {
-    border-color: #827783;
-    background: #353342;
-  }
-  span {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  svg {
-    flex: none;
-    width: 9px;
-    color: #c1c9d7;
-  }
 }
 
 .dw-panel .dw-draft-count {
