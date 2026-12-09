@@ -259,7 +259,7 @@ const QUICK_WORDS = [
   { text: "是", icon: "check" },
   { text: "否", icon: "x" },
   { text: "你得知", icon: "text" },
-  { text: "重新选择目标", icon: "x" },
+  { text: "重新选择", icon: "x" },
 ];
 const PICKERS = [
   { id: "players", label: "玩家", icon: "user" },
