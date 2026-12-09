@@ -1,10 +1,23 @@
 <template>
   <section class="wake-history-section">
     <header>
-      <h4>唤醒记录</h4>
-      <small>{{ entries.length }} 条 · 最新在前</small>
+      <h4>
+        <button
+          v-if="collapsible"
+          type="button"
+          class="wake-history-toggle"
+          :aria-expanded="expanded ? 'true' : 'false'"
+          @click="toggleHistory"
+        >
+          <span aria-hidden="true">{{ expanded ? "▾" : "▸" }}</span>
+          唤醒记录
+        </button>
+        <template v-else>唤醒记录</template>
+      </h4>
+      <small>{{ entries.length }} 条</small>
     </header>
     <div
+      v-show="!collapsible || expanded"
       class="wake-history"
       ref="history"
       aria-live="polite"
@@ -32,7 +45,13 @@
 </template>
 <script>
 export default {
-  props: { messages: { type: Array, default: () => [] } },
+  props: {
+    messages: { type: Array, default: () => [] },
+    collapsible: Boolean,
+  },
+  data() {
+    return { expanded: false };
+  },
   computed: {
     entries() {
       const entries = [];
@@ -61,26 +80,35 @@ export default {
       });
       return entries.sort(
         (a, b) =>
-          (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) ||
-          Number(!!b.isReply) - Number(!!a.isReply),
+          (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) ||
+          Number(!!a.isReply) - Number(!!b.isReply),
       );
     },
   },
   watch: {
-    entries: {
-      deep: true,
-      handler() {
+    entries() {
+      const box = this.$refs.history;
+      // 在重绘前判断是否还在看最新记录，避免打断向上翻阅。
+      if (
+        box &&
+        box.clientHeight &&
+        box.scrollHeight - box.clientHeight - box.scrollTop <= 12
+      ) {
         this.$nextTick(this.scrollToLatest);
-      },
+      }
     },
   },
   mounted() {
     this.scrollToLatest();
   },
   methods: {
+    toggleHistory() {
+      this.expanded = !this.expanded;
+      if (this.expanded) this.$nextTick(this.scrollToLatest);
+    },
     scrollToLatest() {
       const box = this.$refs.history;
-      if (box) box.scrollTop = 0;
+      if (box && box.clientHeight) box.scrollTop = box.scrollHeight;
     },
     formatTime(value) {
       const date = new Date(value);
@@ -112,7 +140,7 @@ export default {
   padding: 10px 14px;
   border-top: 1px solid #383b44;
   text-align: left;
-  color: #e4e7ed;
+  color: #fff;
   header {
     display: flex;
     align-items: center;
@@ -126,6 +154,17 @@ export default {
     font-size: 14px;
     line-height: 1.5;
     color: inherit;
+  }
+  h4 button.wake-history-toggle {
+    padding-inline: 5px;
+    border-color: transparent;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+
+    span {
+      margin-right: 3px;
+    }
   }
   header small {
     font-size: 11px;

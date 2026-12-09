@@ -191,27 +191,20 @@ test("预设删除不影响消息快照，切换房间清空发送任务和目�
   assert.strictEqual(store.state.quickWake.outbox.length, 0);
   assert.strictEqual(store.state.quickWake.activeTarget, null);
 });
-test("填空短语的数字零满足必填条件", () => {
+test("说书人常用短语“重新选择目标”只加入草稿", () => {
   const component = load("src/components/modals/DirectedWakeModal.vue", {
     mapState: () => ({}),
     Modal: {},
+    WakeDraft: {},
     WakeHistory: {},
     WakePresetMenu: {},
     StoryWakePhrases: {},
-    QUICK_PHRASES: [],
-    ALIGN_LABEL: {},
-    isSlot: () => false,
-    slotDef: () => ({}),
-    slotKey: () => "",
-    slotLabel: () => "",
-    slotType: () => "",
   });
-  const ctx = {
-    phrase: { slots: [{ key: "n", type: "num" }] },
-    phraseText: "数字是0",
-    picked: { n: 0 },
-  };
-  assert.strictEqual(component.computed.phraseReady.call(ctx), true);
+  const ctx = { ...component.data(), $nextTick() {} };
+  const word = ctx.quickWords.find(({ text }) => text === "重新选择目标");
+  assert.ok(word);
+  component.methods.addFragment.call(ctx, word.text, "quick");
+  assert.strictEqual(component.computed.preview.call(ctx), "重新选择目标");
 });
 test("既有持久化适配器写满或被禁用时回退内存", () => {
   const { createSessionStorage } = require("../src/store/safeStorage");
@@ -292,7 +285,7 @@ test("强制回复的全局同名关闭、背景关闭、其他弹窗均被阻�
   modal.close();
   assert.strictEqual(emits, 0);
 });
-test("双方历史将消息和回复按各自发送时间倒序显示并保留阶段", () => {
+test("双方历史按发送时间正序显示，同一时间消息在回复之前，并保留阶段", () => {
   const component = load("src/components/modals/WakeHistory.vue");
   const entries = component.computed.entries.call({
     messages: [
@@ -309,14 +302,15 @@ test("双方历史将消息和回复按各自发送时间倒序显示并保留�
         },
       },
       { id: "second", content: "第二条", createdAt: "2026-01-01T02:00:00Z" },
+      { id: "third", content: "第三条", createdAt: "2026-01-01T03:00:00Z" },
     ],
   });
   assert.deepStrictEqual(
     entries.map((e) => e.content),
-    ["回复", "第二条", "第一条"],
+    ["第一条", "第二条", "第三条", "回复"],
   );
-  assert.strictEqual(entries[0].phase.label, "第1个白天");
-  assert.strictEqual(entries[2].phase.label, "第1夜");
+  assert.strictEqual(entries[0].phase.label, "第1夜");
+  assert.strictEqual(entries[3].phase.label, "第1个白天");
 });
 test("预设编辑复用原有存储，去除首尾空白且不覆盖同名项", () => {
   const storage = storageFor();
@@ -337,11 +331,114 @@ test("预设编辑复用原有存储，去除首尾空白且不覆盖同名项",
   );
   menu.$destroy();
 });
+test("缩略魔典可选已翻开和剧本外的角色，保留隐藏座位和剧本顺序", () => {
+  const Picker = Vue.extend(load("src/components/modals/WakeSeatPicker.vue", {
+    mapState: Vuex.mapState,
+    iconMixin: {},
+    roleIconUrl: (role) => role.id === "first" ? "" : `icon:${role.id}`,
+    fallbackIcon: "fallback",
+  }));
+  const first = { id: "first", name: "Z", team: "townsfolk" };
+  const second = { id: "second", name: "A", team: "townsfolk" };
+  const traveler = { id: "traveler", name: "旅行者", team: "traveler" };
+  const otherTraveler = { id: "traveler-two", name: "另一名旅行者", team: "traveler" };
+  const players = [
+    { role: second, id: "p1", name: "一号" },
+    { role: first },
+    { role: traveler },
+    { role: {}, id: "" },
+    { role: { id: "off-script", name: "剧本外旅行者", team: "traveler" } },
+    { role: {}, id: "p6", name: "尚无角色" },
+    { role: { id: "demons", name: "恶魔", team: "demon" } },
+  ];
+  const store = new Vuex.Store({
+    state: {
+      grimoire: { isPublic: true },
+      session: { isReview: false, reviewRevealed: [] },
+      roles: new Map([
+        ...[traveler, first, otherTraveler, second].map((role) => [role.id, role]),
+        ["jinx", { id: "jinx", team: "jinx" }],
+      ]),
+    },
+    modules: { players: { namespaced: true, state: { players } } },
+  });
+  const initialRoleIds = [];
+  const picker = new Picker({ store, propsData: { mode: "roles", initialRoleIds } });
+  const events = [];
+  picker.$on("choose", (value) => events.push(value));
+  assert.deepStrictEqual(picker.scriptRoles.map(({ id }) => id), ["first", "second", "traveler", "traveler-two"]);
+  assert(picker.seats.every(({ icon, role }) => !icon && !role));
+  picker.chooseSeat(0);
+  assert.deepStrictEqual(picker.selectedRoleIds, []);
+  store.state.grimoire.isPublic = false;
+  assert.deepStrictEqual(picker.seats.map(({ icon }) => icon), ["icon:second", "fallback", "icon:traveler", "", "icon:off-script", "", "icon:demons"]);
+  assert.deepStrictEqual(picker.seats.map(({ selectable }) => selectable), [true, true, true, false, true, false, false]);
+  picker.chooseSeat(3);
+  picker.chooseSeat(5);
+  picker.chooseSeat(6);
+  assert.deepStrictEqual(picker.selectedRoleIds, []);
+  picker.chooseSeat(4);
+  assert.strictEqual(picker.seats[4].role.name, "剧本外旅行者");
+  store.state.session.isReview = true;
+  store.state.session.reviewRevealed = [1];
+  assert.deepStrictEqual(picker.seats.map(({ role }) => role && role.id), [null, "first", "traveler", null, "off-script", null, null]);
+  picker.toggleRole("second");
+  picker.chooseSeat(1);
+  assert.strictEqual(picker.order("first"), 3);
+  assert.deepStrictEqual(initialRoleIds, []);
+  assert.deepStrictEqual(events, []);
+  picker.confirmSelection();
+  assert.deepStrictEqual(events[0].roles, [{ id: "off-script", name: "剧本外旅行者" }, { id: "second", name: "A" }, { id: "first", name: "Z" }]);
+  const flippedPicker = new Picker({ store, propsData: { mode: "roles", locallyRevealed: [players[0]] } });
+  store.state.grimoire.isPublic = true;
+  assert.deepStrictEqual(flippedPicker.seats.map(({ selectable }) => selectable), [true, false, false, false, false, false, false]);
+  flippedPicker.chooseSeat(0);
+  assert.strictEqual(flippedPicker.selectedRoles[0].name, "A");
+  flippedPicker.$destroy();
+  const seatPicker = new Picker({ store });
+  seatPicker.$on("choose", (value) => events.push(value));
+  assert(seatPicker.seats.every(({ selectable }) => selectable));
+  store.state.grimoire.isPublic = true;
+  assert.deepStrictEqual(seatPicker.seats[0], { icon: "", role: null, selectable: true });
+  assert.strictEqual(seatPicker.canConfirm, false);
+  seatPicker.chooseSeat(5);
+  seatPicker.chooseSeat(0);
+  seatPicker.chooseSeat(1);
+  seatPicker.chooseSeat(0);
+  seatPicker.chooseSeat(3);
+  assert.strictEqual(seatPicker.seatOrder(5), 1);
+  assert.strictEqual(seatPicker.seatOrder(0), 0);
+  assert.strictEqual(seatPicker.seatOrder(3), 3);
+  assert.strictEqual(events.length, 1);
+  seatPicker.confirmSelection();
+  assert.deepStrictEqual(events[1].players, [
+    { id: "p6", text: "6号玩家 尚无角色" },
+    { id: null, text: "2号座位" },
+    { id: null, text: "4号座位" },
+  ]);
+  const singleSeat = new Picker({ store, propsData: { single: true } });
+  singleSeat.chooseSeat(0);
+  singleSeat.chooseSeat(3);
+  assert.deepStrictEqual(singleSeat.selectedPlayers, [{ id: null, text: "4号座位" }]);
+  singleSeat.chooseSeat(3);
+  assert.strictEqual(singleSeat.canConfirm, false);
+  singleSeat.$destroy();
+  const singleRole = new Picker({ store, propsData: { mode: "roles", single: true } });
+  singleRole.toggleRole("first");
+  singleRole.toggleRole("second");
+  assert.deepStrictEqual(singleRole.selectedRoleIds, ["second"]);
+  singleRole.$destroy();
+  picker.$destroy();
+  seatPicker.$destroy();
+});
+
 test("新增Vue模板可编译（不替代浏览器视觉验收）", () => {
   const compiler = require("vue-template-compiler");
   for (const name of [
     "PlayerWakeModal",
     "DirectedWakeModal",
+    "WakeSeatPicker",
+    "WakeDraft",
     "WakeHistory",
     "WakePresetMenu",
     "StoryWakePhrases",
@@ -401,36 +498,36 @@ test("实际socket发送任务不能跨房间/身份或改投后来入座者", (
   assert.strictEqual(sent.length, 0);
   assert.strictEqual(commits[0][0], "quickWake/failOutbox");
 });
-test("玩家角色选择器只读取剧本，Esc只返回子选择器", () => {
+test("玩家角色选择提交才加入草稿，Esc 只返回子选择器", () => {
   const component = load("src/components/modals/PlayerWakeModal.vue", {
     mapState: () => ({}),
     Modal: {},
+    WakeDraft: {},
     WakeHistory: {},
     WakePresetMenu: {},
   });
   const options = component.data();
   assert.deepStrictEqual(options.quickReplies, ["了解", "是", "否"]);
   assert.deepStrictEqual(options.pickers.map((item) => item.label), ["玩家", "角色", "自定义", "预设"]);
-  const roles = component.computed.selectableRoles.call({
-    roles: new Map([
-      [
-        "script-role",
-        { id: "script-role", name: "剧本角色", team: "townsfolk" },
-      ],
-    ]),
-    players: [
-      { role: { id: "secret", name: "隐秘角色" }, stReminders: ["秘密备注"] },
-    ],
+  const selected = [];
+  const draft = {
+    addReply: (text, kind) => selected.push([text, kind]),
+    $el: { querySelector: () => null },
+  };
+  component.methods.finishPicker.call(draft, "roles", null);
+  assert.deepStrictEqual(selected, []);
+  component.methods.finishPicker.call(draft, "roles", {
+    roles: [{ name: "角色乙" }, { name: "角色甲" }],
+    deselectedIds: [],
   });
-  assert.deepStrictEqual(
-    roles.map((role) => role.id),
-    ["script-role"],
-  );
+  assert.deepStrictEqual(selected, [["角色乙", "role"], ["角色甲", "role"]]);
+  component.methods.finishPicker.call(draft, "players", { players: [{ text: "2号玩家" }] });
+  assert.deepStrictEqual(selected.at(-1), ["2号玩家", "player"]);
   let prevented = false;
   const ctx = {
     modals: { playerWake: true },
     pending: [message("required")],
-    stage: "roles",
+    stage: "custom",
     isSending: false,
   };
   component.methods.handleKeydown.call(ctx, {
@@ -443,5 +540,137 @@ test("玩家角色选择器只读取剧本，Esc只返回子选择器", () => {
   assert.strictEqual(ctx.stage, "main");
   assert.strictEqual(ctx.modals.playerWake, true);
   assert.strictEqual(prevented, true);
+});
+test("说书人角色选择保留现有草稿顺序，可取消原有角色并追加新角色", () => {
+  const component = load("src/components/modals/DirectedWakeModal.vue", {
+    mapState: () => ({}),
+    Modal: {},
+    WakeDraft: {},
+    WakeHistory: {},
+    WakePresetMenu: {},
+    StoryWakePhrases: {},
+  });
+  const a = { kind: "role", sourceId: "a", text: "角色甲" };
+  const b = { kind: "role", sourceId: "b", text: "角色乙" };
+  const unavailable = { kind: "role", sourceId: "off-script", text: "已离座的旅行者" };
+  const quick = { kind: "quick", text: "你得知" };
+  const ctx = {
+    fragments: [a, quick, b, unavailable],
+    $refs: {},
+    addFragment(text, kind, sourceId) {
+      this.fragments.push({ kind, sourceId, text });
+    },
+  };
+  component.methods.finishPicker.call(ctx, "roles", null);
+  assert.deepStrictEqual(ctx.fragments, [a, quick, b, unavailable]);
+  component.methods.finishPicker.call(ctx, "roles", {
+    roles: [{ id: "b", name: "角色乙" }, { id: "c", name: "角色丙" }],
+    deselectedIds: ["a"],
+  });
+  assert.deepStrictEqual(ctx.fragments, [quick, b, unavailable, { kind: "role", sourceId: "c", text: "角色丙" }]);
+});
+test("说书人六条短语确认后拆成独立草稿块，取消不回填", () => {
+  const phrases = load("src/components/modals/StoryWakePhrases.vue").data().phrases;
+  const component = load("src/components/modals/DirectedWakeModal.vue", {
+    mapState: () => ({}), Modal: {}, WakeHistory: {}, WakePresetMenu: {}, StoryWakePhrases: {},
+    WakeDraft: {},
+  });
+  const cases = [
+    ["not-in-play", ["roles"], false, [["role", "乙"], ["role", "甲"], ["quick", "不在场"]]],
+    ["demon", ["players"], false, [["player", "2号玩家 乙"], ["player", "1号座位"], ["quick", "是恶魔"]]],
+    ["minions", ["players"], false, [["player", "2号玩家 乙"], ["player", "1号座位"], ["quick", "是爪牙"]]],
+    ["you-are", ["roles"], true, [["quick", "你是"], ["role", "乙"]]],
+    ["player-is", ["players", "roles"], true, [["player", "2号玩家 乙"], ["quick", "是"], ["role", "乙"]]],
+    ["ability-affects-you", ["roles"], false, [["role", "乙"], ["role", "甲"], ["quick", "的能力对你生效"]]],
+  ];
+  const makeContext = () => ({
+    ...component.data(),
+    ...component.methods,
+    $refs: {},
+    picks: [],
+    $nextTick() {},
+    $emit(event, value) {
+      assert.strictEqual(event, "pick");
+      this.picks.push(value);
+    },
+  });
+  const choiceFor = (mode, single) => mode === "players"
+    ? { players: [{ text: "2号玩家 乙" }, { text: "1号座位" }].slice(0, single ? 1 : 2) }
+    : { roles: [{ name: "乙" }, { name: "甲" }].slice(0, single ? 1 : 2) };
+  cases.forEach(([id, steps, single, expected]) => {
+    const ctx = makeContext();
+    ctx.selectStoryPhrase(phrases.find((phrase) => phrase.id === id));
+    steps.forEach((mode, index) => {
+      assert.deepStrictEqual(ctx.picks[index], {
+        mode, single, confirmLabel: index + 1 < steps.length ? "下一步" : "完成",
+      });
+      assert.deepStrictEqual(ctx.fragments, []);
+      ctx.finishPicker(mode, choiceFor(mode, single));
+    });
+    const blockContents = () => ctx.fragments.map(({ kind, text }) => [kind, text]);
+    assert.deepStrictEqual(blockContents(), expected);
+    ctx.removeFragment(1);
+    assert.deepStrictEqual(blockContents(), expected.filter((_, index) => index !== 1));
+    ctx.openSelector("roles");
+    assert.deepStrictEqual(ctx.picks.at(-1), { mode: "roles", roleIds: [] });
+    assert.strictEqual(ctx.storySelection, null);
+  });
+  const ctx = makeContext();
+  const plainPhrases = phrases.filter((phrase) => !phrase.steps);
+  assert.strictEqual(plainPhrases.length, 2);
+  plainPhrases.forEach((phrase) => ctx.selectStoryPhrase(phrase));
+  assert.deepStrictEqual(ctx.picks, []);
+  ctx.selectStoryPhrase(phrases.find((phrase) => phrase.id === "player-is"));
+  ctx.finishPicker("players", choiceFor("players", true));
+  ctx.finishPicker("roles", null);
+  assert.deepStrictEqual(ctx.fragments.map(({ text }) => text), plainPhrases.map(({ text }) => text));
+  assert.strictEqual(ctx.storySelection, null);
+});
+test("草稿块按 ID 排序，保留内容、类别和发送顺序", () => {
+  const { computed, methods } = load("src/components/modals/WakeDraft.vue", {
+    window: { removeEventListener() {} },
+  });
+  const original = [
+    { id: "a", text: "你是", kind: "quick" },
+    { id: "b", text: "洗衣妇", kind: "role" },
+    { id: "c", text: "你是", kind: "custom" },
+  ];
+  const events = [];
+  const ctx = {
+    ...methods,
+    fragments: original,
+    $refs: {},
+    $emit(event, fragments) { events.push([event, fragments]); this.fragments = fragments; },
+    $nextTick() {},
+  };
+  ctx.moveFragment("a", "c");
+  assert.deepStrictEqual(events[0], ["reorder", [original[1], original[2], original[0]]]);
+  assert.strictEqual(logic.composeText(ctx.fragments), "洗衣妇 你是 你是");
+  ctx.moveByKey({ key: "ArrowLeft", preventDefault() {} }, 2);
+  assert.deepStrictEqual(ctx.fragments, [original[1], original[0], original[2]]);
+  ctx.moveFragment("missing", "b");
+  ctx.disabled = true;
+  ctx.moveFragment("a", "b");
+  ctx.remove(0);
+  assert.strictEqual(events.length, 2);
+  ctx.disabled = false;
+  ctx.drag = { active: true, pointerId: 1, id: "a", targetId: "b" };
+  ctx.cancelDrag({ pointerId: 1 });
+  ctx.finishDrag({ pointerId: 1 });
+  assert.strictEqual(events.length, 2);
+  ctx.drag = { active: true, pointerId: 1, id: "c", targetId: "b" };
+  const preview = computed.previewFragments.call(ctx);
+  assert.deepStrictEqual(preview, [original[2], original[1], original[0]]);
+  assert.deepStrictEqual(ctx.fragments, [original[1], original[0], original[2]]);
+  ctx.$refs.list = {
+    getBoundingClientRect: () => ({ top: 0, bottom: 100, left: 0, right: 100 }),
+    hasPointerCapture: () => false,
+  };
+  ctx.finishDrag({ pointerId: 1, clientX: 20, clientY: 20 });
+  assert.deepStrictEqual(ctx.fragments, preview);
+  ctx.drag = { active: true, pointerId: 1, id: "b", targetId: "a" };
+  ctx.finishDrag({ pointerId: 1, clientX: -1, clientY: 20 });
+  assert.deepStrictEqual(ctx.fragments, preview);
+  assert.strictEqual(events.length, 3);
 });
 console.log(`\n${count} state/component checks passed`);

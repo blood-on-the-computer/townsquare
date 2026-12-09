@@ -47,7 +47,6 @@
           @error="onAvatarError"
         >
       </div>
-
       <div
         class="night-order first"
         v-if="nightOrder.get(player).first && grimoire.isNightOrder"
