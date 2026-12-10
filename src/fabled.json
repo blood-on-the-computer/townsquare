@@ -462,5 +462,22 @@
     "image": "https://7uuu.me/assets/media/%E5%BF%98%E5%B7%9D.webp",
     "flavor": "世人皆惧我，道我洗尽前尘。可他们不知，忘了罪孽，便也忘了清白。此间最深的惩罚，不是记得自己做错了什么，而是再也想不起自己曾做过什么。",
     "ability": "可能出现：恶魔与爪牙会以为自己是善良角色，说书人会替代他们使用能力。有且只有所有邪恶玩家均死亡时，游戏才会结束，所有玩家获胜。"
+  },
+  {
+    "id": "hm",
+    "name": "黑猫",
+    "team": "fabled",
+    "ability": "恶魔和爪牙互相知道对方的角色，爪牙也会得知恶魔伪装。",
+    "image": "https://www.merlin-botc.com/uploads/icons/c99b29489abdc9235d1818c39024175ca73590919f661225188fa7d230578d4b.png",
+    "edition": "",
+    "flavor": "",
+    "firstNight": 0,
+    "firstNightReminder": "",
+    "otherNight": 0,
+    "otherNightReminder": "",
+    "reminders": [],
+    "remindersGlobal": [],
+    "setup": false,
+    "special": []
   }
 ]
