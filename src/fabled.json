@@ -479,5 +479,21 @@
     "remindersGlobal": [],
     "setup": false,
     "special": []
+  },
+  {
+    "id": "storytellerhelper",
+    "firstNight": 0,
+    "otherNight": 0,
+    "firstNightReminder": "",
+    "otherNightReminder": "",
+    "reminders": ["所有镇民错误", "是镇民", "对错翻转", "对调胜负结果", "死于处决", "滚木"],
+    "remindersGlobal": [],
+    "setup": false,
+    "name": "我不想失败",
+    "team": "fabled",
+    "edition": "custom",
+    "image": "https://oss.gstonegames.com/data_file/clocktower/upload/202307/c_0224423169861_0c06b908.jpg",
+    "flavor": "我不会让任何人失望的。",
+    "ability": "此传奇角色仅提供提示标记，用于在魔典上提示说书人运作"
   }
 ]
