@@ -1071,6 +1071,14 @@ export default {
 #townsquare.review .player .life {
   transform: perspective(400px) rotateY(0deg);
 }
+/* 进入复盘时，未揭示的座位直接变牌背：禁用 transition（含按座位设置的 delay），
+   避免正面角色图标在翻牌动画前半段闪现。revealed 后该规则不再匹配，
+   恢复 .player .token/.life 原有的 200ms transition，单张翻牌动画照常播放。 */
+#townsquare.review .player:not(.revealed) .token,
+#townsquare.review .player:not(.revealed) .life,
+#townsquare.review .player:not(.revealed) .shroud {
+  transition: none !important;
+}
 /* 旅行者处理与“隐藏”相同 */
 #townsquare.review .player.traveler:not(.dead) .token {
   transform: perspective(400px) scale(0.8);
