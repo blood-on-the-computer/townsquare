@@ -486,7 +486,7 @@
     "otherNight": 0,
     "firstNightReminder": "",
     "otherNightReminder": "",
-    "reminders": ["所有镇民错误", "是镇民", "对错翻转", "对调胜负结果", "死于处决", "滚木"],
+    "reminders": ["所有镇民错误", "对错翻转", "是镇民", "对调胜负结果", "死于处决", "假死" , "活尸"],
     "remindersGlobal": [],
     "setup": false,
     "name": "我不想失败",
