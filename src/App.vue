@@ -28,7 +28,7 @@
       <TownInfo v-if="players.length && !session.nomination"></TownInfo>
       <Vote v-if="session.nomination"></Vote>
     </transition>
-    <TownSquare></TownSquare>
+    <TownSquare ref="townSquare" />
     <Menu ref="menu" @trigger="handleTrigger($event)"></Menu>
     <ImageCropper ref="imageCropper"/>
     <EditionModal />
@@ -47,8 +47,27 @@
     <GroupChatModal/>
     <VersionModal/>
     <QuickWakeModal/>
-    <DirectedWakeModal/>
-    <PlayerWakeModal/>
+    <DirectedWakeModal
+      ref="directedWake"
+      :picking="wakePicker && wakePicker.origin === 'directedWake'"
+      @pick="startWakePicker('directedWake', $event)"
+    />
+    <PlayerWakeModal
+      ref="playerWake"
+      :picking="wakePicker && wakePicker.origin === 'playerWake'"
+      @pick="startWakePicker('playerWake', $event)"
+      @cancel-pick="cancelWakePicker('playerWake')"
+    />
+    <WakeSeatPicker
+      v-if="wakePicker"
+      :mode="wakePicker.mode"
+      :single="wakePicker.single"
+      :confirm-label="wakePicker.confirmLabel"
+      :initial-role-ids="wakePicker.roleIds"
+      :locally-revealed="wakePicker.locallyRevealed"
+      @choose="finishWakePicker"
+      @cancel="finishWakePicker()"
+    />
     <Gradients />
     <!-- 标记自动清理后的撤回条 -->
     <div class="undo-bar" v-if="undoBar">
@@ -88,6 +107,7 @@ import VersionModal from "./components/modals/VersionModal.vue";
 import QuickWakeModal from "./components/modals/QuickWakeModal.vue";
 import DirectedWakeModal from "./components/modals/DirectedWakeModal.vue";
 import PlayerWakeModal from "./components/modals/PlayerWakeModal.vue";
+import WakeSeatPicker from "./components/modals/WakeSeatPicker.vue";
 import WorldLobby from "./components/WorldLobby.vue";
 
 export default {
@@ -117,15 +137,25 @@ export default {
     QuickWakeModal,
     DirectedWakeModal,
     PlayerWakeModal,
+    WakeSeatPicker,
     Gradients
   },
   computed: {
     ...mapState(["grimoire", "session", "lobby", "modals", "quickWake"]),
     ...mapState("players", ["players"])
   },
+  watch: {
+    "modals.directedWake"(open) {
+      if (!open) this.cancelWakePicker("directedWake");
+    },
+    "modals.playerWake"(open) {
+      if (!open) this.cancelWakePicker("playerWake");
+    }
+  },
   data() {
     return {
       version,
+      wakePicker: null,
       // 标记自动清理的撤回条
       undoBar: null,
       undoTimer: null
@@ -196,6 +226,26 @@ export default {
     if (this.undoTimer) clearTimeout(this.undoTimer);
   },
   methods: {
+    startWakePicker(origin, { mode, roleIds = [], single = false, confirmLabel }) {
+      if (!this.modals[origin] || this.wakePicker) return;
+      const locallyRevealed = this.$refs.townSquare.locallyRevealedPlayers();
+      this.wakePicker = { origin, mode, roleIds, single, confirmLabel, locallyRevealed };
+    },
+    cancelWakePicker(origin) {
+      if (this.wakePicker && this.wakePicker.origin === origin) {
+        this.finishWakePicker();
+      }
+    },
+    finishWakePicker(value = null) {
+      if (!this.wakePicker) return;
+      const { origin, mode } = this.wakePicker;
+      this.wakePicker = null;
+      this.$nextTick(() => {
+        if (this.modals[origin]) {
+          this.$refs[origin].finishPicker(mode, value);
+        }
+      });
+    },
     /** 弹出提示条（带撤回按钮），5 秒后自己消失 */
     showUndoBar(payload) {
       if (!payload || !payload.text) return;
@@ -249,6 +299,10 @@ export default {
       });
     },
     keyup({ key, ctrlKey, metaKey, target }) {
+      if (this.wakePicker) {
+        if (key === "Escape") this.finishWakePicker();
+        return;
+      }
       if (ctrlKey || metaKey) return;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) && key !== "Escape") return;
       if (this.$store.getters["quickWake/pendingCount"] > 0) return;
@@ -317,8 +371,10 @@ export default {
           break;
       }
     },
-    keydown({ key, ctrlKey, metaKey }) {
+    keydown(event) {
+      const { key, ctrlKey, metaKey } = event;
       if (ctrlKey || metaKey) return;
+      if (this.wakePicker) return;
       switch (key.toLocaleLowerCase()) {
         case "f2":
           if (this.session.claimedSeat < 0) return;

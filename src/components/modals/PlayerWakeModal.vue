@@ -2,6 +2,7 @@
   <Modal
     v-if="modals.playerWake"
     class="pw-modal"
+    :class="{ 'pw-picking': picking }"
     name="player-wake"
     :dismissible="!pending.length"
     @close="close"
@@ -54,22 +55,20 @@
           </button>
         </div>
         <fieldset class="pw-editor" :disabled="isSending" aria-label="回复选项">
-          <div class="pw-reply-preview">
-            <div v-if="replyFragments.length">
-              <button
-                v-for="(fragment, index) in replyFragments"
-                :key="fragment.id"
-                @click="replyFragments.splice(index, 1)"
-              >
-                {{ fragment.text }} <b>×</b>
-              </button>
-            </div>
-            <em v-else>点击常用回复，或从「添加」中选用内容。</em>
-          </div>
+          <WakeDraft
+            v-model="replyFragments"
+            class="pw-reply-preview"
+            label="回复草稿内容"
+            :disabled="isSending"
+            @remove="replyFragments.splice($event, 1)"
+            @empty-focus="focusCommon"
+          >
+            <span class="pw-placeholder">点击常用回复，或从「添加」中选用内容。</span>
+          </WakeDraft>
 
           <div class="pw-main-actions">
             <span>常用</span>
-            <div>
+            <div ref="common">
               <button
                 type="button"
                 v-for="word in quickReplies"
@@ -87,6 +86,7 @@
                 type="button"
                 v-for="item in pickers"
                 :key="item.id"
+                :data-picker="item.id"
                 :aria-expanded="stage === item.id"
                 @click="openSelector(item.id)"
               >
@@ -97,56 +97,8 @@
           <WakePresetMenu
             v-if="stage === 'preset'"
             class="pw-picker"
-            @select="addReply"
+            @select="addReply($event, 'preset')"
           />
-
-          <div class="pw-picker" v-if="stage === 'players'">
-            <div class="pw-picker-head">
-              <b>按顺序选择玩家</b>
-              <span>已选 {{ selectedPlayerIds.length }} 项</span>
-            </div>
-            <div class="pw-choice-list">
-              <button
-                v-for="player in selectablePlayers"
-                :key="player.id"
-                :class="{ selected: selectedPlayerIds.includes(player.id) }"
-                @click="toggleSelection(selectedPlayerIds, player.id)"
-              >
-                {{ player.seat }}. {{ player.name }}
-                <span v-if="selectedPlayerIds.includes(player.id)">
-                  {{ selectedPlayerIds.indexOf(player.id) + 1 }}
-                </span>
-              </button>
-            </div>
-            <div class="pw-picker-actions">
-              <button class="ghost" @click="stage = 'main'">返回</button>
-              <button @click="confirmMulti('players')">完成</button>
-            </div>
-          </div>
-
-          <div class="pw-picker" v-if="stage === 'roles'">
-            <div class="pw-picker-head">
-              <b>按顺序选择角色</b>
-              <span>只显示当前剧本角色</span>
-            </div>
-            <div class="pw-choice-list roles">
-              <button
-                v-for="role in selectableRoles"
-                :key="role.id"
-                :class="{ selected: selectedRoleIds.includes(role.id) }"
-                @click="toggleSelection(selectedRoleIds, role.id)"
-              >
-                {{ role.name }}
-                <span v-if="selectedRoleIds.includes(role.id)">
-                  {{ selectedRoleIds.indexOf(role.id) + 1 }}
-                </span>
-              </button>
-            </div>
-            <div class="pw-picker-actions">
-              <button class="ghost" @click="stage = 'main'">返回</button>
-              <button @click="confirmMulti('roles')">完成</button>
-            </div>
-          </div>
 
           <form
             class="pw-custom"
@@ -182,7 +134,7 @@
           }}
         </p>
       </template>
-      <WakeHistory :messages="history" />
+      <WakeHistory :messages="history" collapsible />
     </div>
   </Modal>
 </template>
@@ -190,6 +142,7 @@
 <script>
 import { mapState } from "vuex";
 import Modal from "./Modal";
+import WakeDraft from "./WakeDraft";
 import WakeHistory from "./WakeHistory";
 import WakePresetMenu from "./WakePresetMenu";
 import {
@@ -200,17 +153,14 @@ import {
   phaseSnapshot,
 } from "../../logic/quickWake";
 
-const ROLE_TEAMS = ["townsfolk", "outsider", "minion", "demon", "traveler"];
-
 export default {
   name: "PlayerWakeModal",
-  components: { Modal, WakeHistory, WakePresetMenu },
+  components: { Modal, WakeDraft, WakeHistory, WakePresetMenu },
+  props: { picking: Boolean },
   data() {
     return {
       stage: "main",
       replyFragments: [],
-      selectedPlayerIds: [],
-      selectedRoleIds: [],
       customText: "",
       quickReplies: ["了解", "是", "否"],
       pickers: [
@@ -222,8 +172,7 @@ export default {
     };
   },
   computed: {
-    ...mapState(["modals", "session", "roles", "quickWake", "grimoire"]),
-    ...mapState("players", ["players"]),
+    ...mapState(["modals", "session", "quickWake", "grimoire"]),
     history() {
       return this.$store.getters["quickWake/currentMessages"].filter(
         (message) => message.targetPlayerId === this.session.playerId,
@@ -242,22 +191,6 @@ export default {
       return !!(
         this.currentMessage && this.currentMessage.replyStatus === "sending"
       );
-    },
-    selectablePlayers() {
-      return this.players
-        .map((player, index) => ({ ...player, seat: index + 1 }))
-        .filter((player) => !!player.id);
-    },
-    selectableRoles() {
-      const values =
-        this.roles instanceof Map
-          ? Array.from(this.roles.values())
-          : Array.isArray(this.roles)
-          ? this.roles
-          : [];
-      return values
-        .filter((role) => ROLE_TEAMS.includes(role.team))
-        .sort((a, b) => String(a.name).localeCompare(String(b.name), "zh-CN"));
     },
   },
   watch: {
@@ -283,7 +216,10 @@ export default {
       if (!open) this.resetDraft();
     },
     "currentMessage.id"(id, previous) {
-      if (id && id !== previous) this.resetDraft();
+      if (id !== previous) {
+        if (this.picking) this.$emit("cancel-pick");
+        if (id) this.resetDraft();
+      }
     },
     stage(stage) {
       if (stage === "custom") {
@@ -302,7 +238,7 @@ export default {
   },
   methods: {
     handleKeydown(event) {
-      if (!this.modals.playerWake || !this.pending.length) return;
+      if (this.picking || !this.modals.playerWake || !this.pending.length) return;
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
@@ -315,50 +251,35 @@ export default {
     resetDraft() {
       this.stage = "main";
       this.replyFragments = [];
-      this.selectedPlayerIds = [];
-      this.selectedRoleIds = [];
       this.customText = "";
       this.$store.commit("session/setTyping", false);
     },
-    addReply(word) {
+    focusCommon() {
+      const common = this.$refs.common;
+      if (common) common.firstElementChild.focus();
+    },
+    addReply(word, kind = "quick") {
       if (!word || this.isSending) return;
-      this.replyFragments.push({ id: makeId("reply-fragment"), text: word });
+      this.replyFragments.push({ id: makeId("reply-fragment"), text: word, kind });
     },
     openSelector(type) {
-      this.stage = this.stage === type ? "main" : type;
-      this.selectedPlayerIds = [];
-      this.selectedRoleIds = [];
-    },
-    toggleSelection(list, id) {
-      const index = list.indexOf(id);
-      if (index >= 0) list.splice(index, 1);
-      else list.push(id);
-    },
-    confirmMulti(type) {
-      const fragments = [];
-      if (type === "players") {
-        this.selectedPlayerIds.forEach((id) => {
-          const player = this.selectablePlayers.find((item) => item.id === id);
-          if (player)
-            fragments.push({
-              id: makeId("reply-fragment"),
-              text: `${player.seat}号玩家 ${player.name}`,
-            });
-        });
+      if (type === "players" || type === "roles") {
+        this.stage = "main";
+        this.$emit("pick", { mode: type });
       } else {
-        this.selectedRoleIds.forEach((id) => {
-          const role = this.selectableRoles.find((item) => item.id === id);
-          if (role)
-            fragments.push({ id: makeId("reply-fragment"), text: role.name });
-        });
+        this.stage = this.stage === type ? "main" : type;
       }
-      this.replyFragments.push(...fragments);
-      this.stage = "main";
+    },
+    finishPicker(mode, value) {
+      if (mode === "players" && value) value.players.forEach(({ text }) => this.addReply(text, "player"));
+      if (mode === "roles" && value) value.roles.forEach(({ name }) => this.addReply(name, "role"));
+      const trigger = this.$el.querySelector(`[data-picker="${mode}"]`);
+      if (trigger) trigger.focus();
     },
     confirmCustom() {
       const text = normalizeText(this.customText, 1000);
       if (!text) return;
-      this.addReply(text);
+      this.addReply(text, "custom");
       this.customText = "";
       this.stage = "main";
       this.$store.commit("session/setTyping", false);
@@ -386,12 +307,19 @@ export default {
 </script>
 
 <style scoped lang="scss">
+@use "./wakeTheme" as wake;
+
+.pw-modal.pw-picking {
+  display: none;
+}
+
 .pw-modal ::v-deep .modal.player-wake {
   position: relative;
   width: min(580px, 95vw);
   padding: 0;
-  background: #101115;
-  border: 1px solid #484d58;
+  background: wake.$surface;
+  border: 1px solid wake.$frame;
+  box-shadow: wake.$shadow;
   border-radius: 5px;
 }
 .pw-modal ::v-deep .modal.player-wake.maximized {
@@ -412,7 +340,7 @@ export default {
 .pw-panel {
   min-width: 0;
   padding: 0;
-  color: #e8ebf0;
+  color: wake.$text;
   text-align: left;
   font:
     14px/1.4 system-ui,
@@ -421,15 +349,9 @@ export default {
 .pw-title {
   margin: 0;
   padding: 9px 58px;
-  color: #fff;
-  background: linear-gradient(
-    90deg,
-    #173979,
-    #121622 22%,
-    #101115 50%,
-    #221316 78%,
-    #751410
-  );
+  color: inherit;
+  border-bottom: 1px solid wake.$header-border;
+  background: wake.$header;
   font: 700 16px/1.35 inherit;
   font-family: inherit;
   font-size: 16px;
@@ -438,8 +360,7 @@ export default {
 .pw-head,
 .pw-toolbar,
 .pw-main-actions,
-.pw-picker-actions,
-.pw-picker-head {
+.pw-picker-actions {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -467,10 +388,9 @@ export default {
 .pw-queue,
 .pw-main-actions > span,
 .pw-note,
-.pw-reply-preview em,
-.pw-picker-head span {
+.pw-placeholder {
   font-size: 12px;
-  color: #aab2c0;
+  color: wake.$muted;
 }
 .pw-message {
   padding: 7px 10px;
@@ -494,9 +414,9 @@ export default {
 .pw-panel button {
   min-height: 28px;
   padding: 3px 8px;
-  color: #e6e9ee;
-  background: #1b1e24;
-  border: 1px solid #393e49;
+  color: inherit;
+  background: wake.$button;
+  border: 1px solid wake.$button-border;
   border-radius: 3px;
   font: inherit;
   font-size: 12px;
@@ -506,38 +426,38 @@ export default {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.pw-panel button:hover:not(:disabled),
-.pw-panel button.selected,
+.pw-panel button:hover:not(:disabled) {
+  border-color: wake.$hover-border;
+  background: wake.$hover;
+}
 .pw-panel button[aria-expanded="true"] {
-  background: #2b384d;
+  border-color: wake.$selected-border;
+  background: wake.$selected;
+  color: wake.$selected-text;
 }
 .pw-panel button:focus-visible {
-  outline: 2px solid #9bbef5;
+  outline: 2px solid wake.$focus;
   outline-offset: 1px;
 }
 .pw-panel button.pw-send {
-  background: #324f80;
+  border-color: wake.$action-border;
+  background: wake.$action;
+  color: wake.$action-text;
+
+  &:hover:not(:disabled) {
+    background: wake.$action-hover;
+  }
 }
 .pw-reply-preview {
   margin: 0 14px 9px;
-  border: 1px solid #393e48;
-  background: #0b0c10;
-  padding: 7px;
   min-height: 42px;
   max-height: 130px;
-  overflow: auto;
 }
-.pw-reply-preview div,
 .pw-main-actions > div,
-.pw-choice-list,
 .pw-picker-actions {
   display: flex;
   gap: 5px;
   flex-wrap: wrap;
-}
-.pw-reply-preview button {
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }
 .pw-main-actions > span {
   width: 32px;
@@ -552,11 +472,6 @@ export default {
   border: 1px solid #383d47;
   border-radius: 3px;
   background: #15181d;
-}
-.pw-choice-list {
-  max-height: 140px;
-  overflow: auto;
-  margin-top: 6px;
 }
 .pw-picker-actions {
   justify-content: flex-end;

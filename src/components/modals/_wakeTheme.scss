@@ -1,0 +1,28 @@
+// Shared palette for quick-wake windows and their pickers.
+$surface: #0c0d10;
+$text: #f0f1f4;
+$frame: #545964;
+$separator: #35383f;
+$header-border: #45464e;
+$header: linear-gradient(
+  90deg,
+  #184499 0%,
+  #121621 22%,
+  #101115 50%,
+  #221316 78%,
+  #8c0608 100%
+);
+$shadow: 0 16px 55px #05070ba8, 0 2px 7px #0009;
+$muted: #a2a8b3;
+$button: #1a1d23;
+$button-border: #393e49;
+$hover: #2a303c;
+$hover-border: #646e80;
+$selected: #29384d;
+$selected-border: #61779a;
+$selected-text: #eaf1ff;
+$focus: #adcaff;
+$action: #324f80;
+$action-border: #7498d0;
+$action-hover: #42639b;
+$action-text: #f6f9ff;
