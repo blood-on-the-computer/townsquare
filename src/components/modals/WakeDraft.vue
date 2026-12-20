@@ -1,10 +1,5 @@
 <template>
-  <div
-    ref="list"
-    class="wake-draft"
-    role="group"
-    :aria-label="label"
-  >
+  <div ref="list" class="wake-draft">
     <transition-group name="wake-draft-sort" tag="div" class="wake-draft-flow" :css="false">
       <div
         v-for="(fragment, index) in previewFragments"
@@ -18,8 +13,6 @@
           type="button"
           class="wake-draft-grip"
           :disabled="disabled || fragments.length < 2"
-          :aria-label="`排序：${fragment.text}，方向键可移动`"
-          aria-keyshortcuts="ArrowLeft ArrowUp ArrowRight ArrowDown"
           @pointerdown="startDrag($event, fragment.id)"
           @keydown="moveByKey($event, index)"
         >
@@ -29,7 +22,6 @@
           type="button"
           class="wake-draft-remove"
           :disabled="disabled"
-          :aria-label="`移除：${fragment.text}`"
           @click="remove(index)"
         >
           ×
@@ -37,7 +29,6 @@
       </div>
     </transition-group>
     <slot v-if="!fragments.length" />
-    <span class="wake-draft-status" aria-live="polite">{{ announcement }}</span>
   </div>
 </template>
 
@@ -48,10 +39,9 @@ export default {
   props: {
     fragments: { type: Array, required: true },
     disabled: Boolean,
-    label: { type: String, default: "草稿内容" },
   },
   data() {
-    return { drag: null, announcement: "" };
+    return { drag: null };
   },
   computed: {
     previewFragments() {
@@ -182,9 +172,7 @@ export default {
       const ordered = this.reordered(id, targetId);
       if (!ordered) return;
       const to = ordered.findIndex((fragment) => fragment.id === id);
-      const fragment = ordered[to];
       this.$emit("reorder", ordered);
-      this.announcement = `${fragment.text}已移至第 ${to + 1} 项`;
       this.$nextTick(() => this.focusBlock(to, ".wake-draft-grip"));
     },
     remove(index) {
@@ -307,12 +295,5 @@ export default {
     opacity: 0.5;
     cursor: not-allowed;
   }
-}
-.wake-draft-status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 </style>

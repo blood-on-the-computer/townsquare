@@ -4,10 +4,11 @@
     class="pw-modal"
     :class="{ 'pw-picking': picking }"
     name="player-wake"
+    draggable-window
     :dismissible="!pending.length"
     @close="close"
   >
-    <div class="pw-panel">
+    <div class="pw-panel wake-panel">
       <h3 id="modalTitle" class="pw-title">
         {{ currentMessage ? "快捷回复" : "快捷唤醒记录" }}
       </h3>
@@ -58,7 +59,6 @@
           <WakeDraft
             v-model="replyFragments"
             class="pw-reply-preview"
-            label="回复草稿内容"
             :disabled="isSending"
             @remove="replyFragments.splice($event, 1)"
             @empty-focus="focusCommon"
@@ -321,6 +321,31 @@ export default {
   border: 1px solid wake.$frame;
   box-shadow: wake.$shadow;
   border-radius: 5px;
+
+  @media (min-width: 521px) and (min-height: 380px) and (any-pointer: fine) {
+    &:not(.maximized) {
+      box-sizing: border-box;
+      overflow: visible;
+      > .slot {
+        min-height: 0;
+        overflow: auto;
+        border-radius: inherit;
+      }
+      .pw-title {
+        position: sticky;
+        top: 0;
+      }
+      &[data-resized] {
+        position: absolute;
+        max-width: none;
+        max-height: none;
+        width: min(var(--width), 100% - 20px);
+        height: min(max(var(--height), var(--wake-min, 0px)), 100% - 20px);
+        left: clamp(10px, var(--left), 100% - var(--width) - 10px);
+        top: clamp(10px, var(--top), 100% - max(var(--height), var(--wake-min, 0px)) - 10px);
+      }
+    }
+  }
 }
 .pw-modal ::v-deep .modal.player-wake.maximized {
   width: 100%;
@@ -330,6 +355,7 @@ export default {
 .pw-modal ::v-deep .modal.player-wake > .top-right-buttons {
   top: 9px;
   right: 8px;
+  z-index: 1;
   display: flex;
   gap: 6px;
 }

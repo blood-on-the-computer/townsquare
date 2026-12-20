@@ -272,7 +272,7 @@ test("强制回复的全局同名关闭、背景关闭、其他弹窗均被阻�
   context.getters["quickWake/pendingCount"] = 0;
   toggle.call(context, modals, "playerWake");
   assert.strictEqual(modals.playerWake, false);
-  const component = load("src/components/modals/Modal.vue");
+  const component = load("src/components/modals/Modal.vue", { WindowHandles: {} });
   let emits = 0;
   const modal = {
     dismissible: false,
@@ -331,9 +331,35 @@ test("预设编辑复用原有存储，去除首尾空白且不覆盖同名项",
   );
   menu.$destroy();
 });
+test("共享角色列表按阵营和能力筛选，只标记可见座位，保留选中顺序", () => {
+  const List = Vue.extend(load("src/components/modals/WakeRoleList.vue", { Token: {} }));
+  const a = { id: "a", name: "甲", team: "townsfolk", ability: "ABC" };
+  const b = { id: "b", name: "乙", team: "traveler" };
+  const list = new List({
+    store: new Vuex.Store({}),
+    propsData: {
+      roles: [a, b], seats: [{ role: a }, { role: null }, { role: a }],
+      selected: [b, a], onlyUnused: true,
+    },
+  });
+  assert.strictEqual(list.usage.get("a"), "1、3号");
+  assert.deepStrictEqual(list.list, [b]);
+  assert(list.tabs.some(tab => tab.key === "traveler"));
+  list.hideUsed = false;
+  list.search = " abc ";
+  assert.deepStrictEqual(list.list, [a]);
+  assert.strictEqual(list.order(a), 2);
+  list.team = "traveler";
+  assert.deepStrictEqual(list.list, []);
+  list.search = "乙";
+  assert.deepStrictEqual(list.list, [b]);
+  list.$destroy();
+});
 test("缩略魔典可选已翻开和剧本外的角色，保留隐藏座位和剧本顺序", () => {
   const Picker = Vue.extend(load("src/components/modals/WakeSeatPicker.vue", {
     mapState: Vuex.mapState,
+    WakeRoleList: {},
+    WindowHandles: {},
     iconMixin: {},
     roleIconUrl: (role) => role.id === "first" ? "" : `icon:${role.id}`,
     fallbackIcon: "fallback",
@@ -570,7 +596,9 @@ test("说书人角色选择保留现有草稿顺序，可取消原有角色并�
   assert.deepStrictEqual(ctx.fragments, [quick, b, unavailable, { kind: "role", sourceId: "c", text: "角色丙" }]);
 });
 test("说书人六条短语确认后拆成独立草稿块，取消不回填", () => {
-  const phrases = load("src/components/modals/StoryWakePhrases.vue").data().phrases;
+  const phrases = load("src/components/modals/StoryWakePhrases.vue", {
+    icons: load("src/components/modals/storyWakeIcons.js"),
+  }).data().phrases;
   const component = load("src/components/modals/DirectedWakeModal.vue", {
     mapState: () => ({}), Modal: {}, WakeHistory: {}, WakePresetMenu: {}, StoryWakePhrases: {},
     WakeDraft: {},

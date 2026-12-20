@@ -3,7 +3,7 @@
     <header>
       <h4>
         <button
-          v-if="collapsible"
+          v-if="collapsible && !desktop"
           type="button"
           class="wake-history-toggle"
           :aria-expanded="expanded ? 'true' : 'false'"
@@ -17,7 +17,7 @@
       <small>{{ entries.length }} 条</small>
     </header>
     <div
-      v-show="!collapsible || expanded"
+      v-show="desktop || !collapsible || expanded"
       class="wake-history"
       ref="history"
       aria-live="polite"
@@ -50,7 +50,7 @@ export default {
     collapsible: Boolean,
   },
   data() {
-    return { expanded: false };
+    return { expanded: false, desktop: false };
   },
   computed: {
     entries() {
@@ -99,9 +99,38 @@ export default {
     },
   },
   mounted() {
-    this.scrollToLatest();
+    this.desktopQuery = window.matchMedia(
+      "(min-width: 521px) and (min-height: 380px) and (any-pointer: fine)",
+    );
+    this.desktopQuery.addListener(this.syncDesktop);
+    this.syncDesktop();
+  },
+  beforeDestroy() {
+    this.desktopQuery.removeListener(this.syncDesktop);
+    if (this.sizeObserver) this.sizeObserver.disconnect();
   },
   methods: {
+    syncDesktop() {
+      this.desktop = this.desktopQuery.matches;
+      const panel = this.$el.closest(".wake-panel");
+      const modal = this.$el.closest(".modal");
+      if (this.sizeObserver) this.sizeObserver.disconnect();
+      if (panel && modal && this.desktop && window.ResizeObserver) {
+        const list = this.$refs.history;
+        this.sizeObserver = new window.ResizeObserver(() => {
+          if (!panel.offsetHeight) return;
+          // 只允许列表缩至零；标题、操作区、提示和窗口边框均计入下限。
+          const fixed = panel.getBoundingClientRect().height - list.getBoundingClientRect().height;
+          const frame = modal.offsetHeight - modal.clientHeight;
+          modal.style.setProperty("--wake-min", `${fixed + frame}px`);
+        });
+        this.sizeObserver.observe(panel);
+        this.sizeObserver.observe(list);
+      } else if (modal) {
+        modal.style.removeProperty("--wake-min");
+      }
+      this.$nextTick(this.scrollToLatest);
+    },
     toggleHistory() {
       this.expanded = !this.expanded;
       if (this.expanded) this.$nextTick(this.scrollToLatest);
@@ -209,6 +238,34 @@ export default {
   .empty {
     color: #aab1bc;
     font-size: 12px;
+  }
+}
+</style>
+
+<style lang="scss">
+// 跨越 Modal 的 slot 与两端面板，只在桌面窗口有明确高度时分配剩余空间。
+@media (min-width: 521px) and (min-height: 380px) and (any-pointer: fine) {
+  .modal:is(.directed-wake, .player-wake):is([data-resized], .maximized) {
+    > .slot {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: auto;
+    }
+    .wake-panel, .dw-body, .wake-history-section {
+      display: flex;
+      flex-direction: column;
+      flex: 1 0 auto;
+      > * { flex-shrink: 0; }
+    }
+    .dw-body { overflow: visible; }
+    .wake-history {
+      flex: 1 0 0px;
+      height: 0;
+      min-height: 0;
+      max-height: none;
+    }
   }
 }
 </style>

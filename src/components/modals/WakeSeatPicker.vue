@@ -2,7 +2,9 @@
   <div class="wake-seat-backdrop" @mousedown="keepFocus">
     <section
       class="wake-seat-picker"
+      :style="windowStyle"
       :class="{ 'has-roles': pickingRoles }"
+      :data-resized="windowStyle ? '' : null"
       role="dialog"
       aria-modal="true"
       aria-labelledby="wake-seat-title"
@@ -51,22 +53,15 @@
             <h4 id="wake-role-title">剧本角色</h4>
             <p>{{ single ? "按剧本顺序排列，仅可单选" : "按剧本顺序排列，可多选" }}</p>
           </header>
-          <ul v-if="scriptRoles.length" class="wake-role-scroll" tabindex="-1">
-            <li v-for="role in scriptRoles" :key="role.id">
-              <button
-                type="button"
-                class="wake-role"
-                :aria-pressed="String(!!order(role.id))"
-                @click="toggleRole(role.id)"
-              >
-                <img :src="iconFor(role)" alt="" loading="lazy" />
-                <span>{{ role.name }}</span>
-                <b v-if="order(role.id)" class="wake-role-order" aria-hidden="true">
-                  {{ order(role.id) }}
-                </b>
-              </button>
-            </li>
-          </ul>
+          <WakeRoleList
+            v-if="scriptRoles.length"
+            class="wake-role-scroll"
+            :roles="scriptRoles"
+            :seats="seats"
+            :selected="selectedRoles"
+            ordered
+            @pick="toggleRole($event.id)"
+          />
           <p v-else class="wake-seat-empty">当前剧本暂无可选角色</p>
         </section>
       </div>
@@ -78,6 +73,12 @@
           {{ confirmLabel }}
         </button>
       </footer>
+      <WindowHandles
+        movable
+        :layout-key="`wake-picker-${mode}`"
+        :min-width="pickingRoles ? 500 : 300"
+        @change="windowStyle = $event"
+      />
     </section>
   </div>
 </template>
@@ -87,6 +88,8 @@ import { mapState } from "vuex";
 import iconMixin from "../../logic/iconMixin";
 import { roleIconUrl } from "../../logic/roleIcon";
 import fallbackIcon from "../../assets/icons/custom.png";
+import WakeRoleList from "./WakeRoleList.vue";
+import WindowHandles from "./WindowHandles.vue";
 
 const ROLE_TEAMS = ["townsfolk", "outsider", "minion", "demon", "traveler"];
 const isPickableRole = (role) =>
@@ -94,6 +97,7 @@ const isPickableRole = (role) =>
 
 export default {
   name: "WakeSeatPicker",
+  components: { WakeRoleList, WindowHandles },
   mixins: [iconMixin],
   props: {
     mode: { type: String, default: "players" },
@@ -103,7 +107,11 @@ export default {
     confirmLabel: { type: String, default: "完成" },
   },
   data() {
-    return { selectedRoleIds: [...this.initialRoleIds], selectedSeatPlayers: [] };
+    return {
+      selectedRoleIds: [...this.initialRoleIds],
+      selectedSeatPlayers: [],
+      windowStyle: null,
+    };
   },
   computed: {
     ...mapState(["grimoire", "session", "roles"]),
@@ -181,7 +189,7 @@ export default {
       return roleIconUrl(role, this.grimoire, this.iconStatusRev) || fallbackIcon;
     },
     keepFocus(event) {
-      if (!event.target.closest("button, .wake-role-scroll")) event.preventDefault();
+      if (!event.target.closest("button, input, .wake-role-scroll")) event.preventDefault();
     },
     position(index) {
       const angle = (2 * Math.PI * index) / this.players.length;
@@ -227,7 +235,7 @@ export default {
     },
     trapTab(event) {
       if (event.ctrlKey || event.metaKey) return;
-      const controls = event.currentTarget.querySelectorAll("button:not(:disabled)");
+      const controls = event.currentTarget.querySelectorAll("button:not(:disabled), input:not(:disabled)");
       const first = controls[0];
       const last = controls[controls.length - 1];
       if (document.activeElement === (event.shiftKey ? first : last)) {
@@ -382,8 +390,7 @@ export default {
     font-size: 11px;
   }
 }
-.wake-seat-order,
-.wake-role-order {
+.wake-seat-order {
   display: grid;
   place-items: center;
   min-width: 18px;
@@ -395,8 +402,6 @@ export default {
   color: wake.$action-text;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-}
-.wake-seat-order {
   position: absolute;
   top: -5px;
   right: -5px;
@@ -427,33 +432,11 @@ export default {
   }
 }
 .wake-role-scroll {
-  display: grid;
-  align-content: start;
   min-height: 0;
-  gap: 4px;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-color: #515969 #14161a;
-  margin: 0;
-  padding: 3px 12px 10px;
-  list-style: none;
-
-  .wake-role {
-    display: grid;
-    grid-template-columns: 26px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 7px;
-    width: 100%;
-    min-height: 34px;
-    text-align: left;
-    font-size: 13px;
-    overflow-wrap: anywhere;
-  }
-  img {
-    width: 26px;
-    height: 26px;
-    object-fit: contain;
-  }
+  padding: 3px 8px 10px;
 }
 .wake-role-footer {
   display: flex;
@@ -486,6 +469,28 @@ export default {
   padding: 24px;
   color: wake.$muted;
   text-align: center;
+}
+
+@media (min-width: 521px) and (min-height: 380px) and (any-pointer: fine) {
+  .wake-seat-picker {
+    position: relative;
+    overflow: visible;
+
+    &[data-resized] {
+      position: absolute;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      width: min(var(--width), 100% - 20px);
+      height: min(var(--height), 100% - 20px);
+      left: clamp(10px, var(--left), 100% - var(--width) - 10px);
+      top: clamp(10px, var(--top), 100% - var(--height) - 10px);
+
+      .wake-picker-body { min-height: 0; }
+      .wake-board-pane { container-type: size; }
+      .wake-seat-board { width: min(100cqw, 100cqh); }
+      .wake-seat-position { width: max(21px, var(--seat-size)); }
+    }
+  }
 }
 
 @media (max-width: 520px) {

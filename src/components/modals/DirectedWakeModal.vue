@@ -4,9 +4,10 @@
     class="dw-modal"
     :class="{ 'dw-picking': picking }"
     name="directed-wake"
+    draggable-window
     @close="close"
   >
-    <div class="dw-panel" v-if="target">
+    <div class="dw-panel wake-panel" v-if="target">
       <header class="dw-head">
         <h3 id="modalTitle">
           <font-awesome-icon :icon="icons.bell" /> 快捷唤醒
@@ -253,8 +254,8 @@ const ICONS = {
   x: faTimes,
 };
 const QUICK_WORDS = [
-  { text: "善良", icon: "thumbUp" },
   { text: "了解", icon: "text" },
+  { text: "善良", icon: "thumbUp" },
   { text: "邪恶", icon: "thumbDown" },
   { text: "是", icon: "check" },
   { text: "否", icon: "x" },
@@ -561,6 +562,22 @@ export default {
   background: wake.$surface;
   box-shadow: wake.$shadow;
   color: wake.$text;
+
+  @media (min-width: 521px) and (min-height: 380px) and (any-pointer: fine) {
+    &:not(.maximized) {
+      overflow: visible;
+      > .slot { border-radius: inherit; }
+      &:not([data-resized]) > .slot { overflow: hidden; }
+      &[data-resized] {
+        position: absolute;
+        max-height: none;
+        width: min(var(--width), 100% - 20px);
+        height: min(max(var(--height), var(--wake-min, 0px)), 100% - 20px);
+        left: clamp(10px, var(--left), 100% - var(--width) - 10px);
+        top: clamp(10px, var(--top), 100% - max(var(--height), var(--wake-min, 0px)) - 10px);
+      }
+    }
+  }
 
   > .slot {
     min-height: 0;
