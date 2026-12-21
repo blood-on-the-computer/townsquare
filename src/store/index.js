@@ -159,7 +159,8 @@ export default new Vuex.Store({
       groupChat: false,
       quick: false,
       directedWake: false,
-      playerWake: false
+      playerWake: false,
+      advancedToken: false
     },
     edition: editionJSONbyId.get("tb"),
     selectedEditions: {

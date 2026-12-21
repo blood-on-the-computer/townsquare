@@ -125,6 +125,7 @@
     </div>
 
     <ReminderModal :player-index="selectedPlayer" :st-mode="stTokenMode"></ReminderModal>
+    <AdvancedTokenModal :initial-player-index="selectedPlayer"></AdvancedTokenModal>
     <RoleModal :player-index="selectedPlayer"></RoleModal>
 
     <div v-show="session.isChatOpen" :class="{chat: !isChatMin, chatMin: isChatMin}" :style="chatStyle">
@@ -183,6 +184,7 @@ import { mapGetters, mapState } from "vuex";
 import Player from "./Player";
 import Token from "./Token";
 import ReminderModal from "./modals/ReminderModal";
+import AdvancedTokenModal from "./modals/AdvancedTokenModal.vue";
 import RoleModal from "./modals/RoleModal";
 import { reminderIconUrl } from "../logic/roleIcon";
 import iconMixin from "../logic/iconMixin";
@@ -197,7 +199,8 @@ export default {
     Player,
     Token,
     RoleModal,
-    ReminderModal
+    ReminderModal,
+    AdvancedTokenModal
   },
   computed: {
     ...mapGetters({ nightOrder: "players/nightOrder" }),

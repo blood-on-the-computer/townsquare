@@ -3,7 +3,7 @@
     <section
       class="wake-seat-picker"
       :style="windowStyle"
-      :class="{ 'has-roles': pickingRoles }"
+      :class="{ 'has-roles': pickingRoles, 'wide-roles': wideRoles }"
       :data-resized="windowStyle ? '' : null"
       role="dialog"
       aria-modal="true"
@@ -106,6 +106,7 @@ export default {
     mode: { type: String, default: "players" },
     initialRoleIds: { type: Array, default: () => [] },
     single: Boolean,
+    wideRoles: Boolean,
     confirmLabel: { type: String, default: "完成" },
   },
   data() {
@@ -169,6 +170,7 @@ export default {
         const number = index + 1;
         return [{
           id: player.id || null,
+          index,
           text: player.id ? `${number}号玩家 ${player.name}` : `${number}号座位`,
         }];
       });
@@ -337,6 +339,9 @@ export default {
   &.has-roles {
     width: min(716px, 100%);
   }
+  &.has-roles.wide-roles {
+    width: min(1100px, 100%);
+  }
   button {
     box-sizing: border-box;
     min-height: 28px;
@@ -392,6 +397,16 @@ export default {
 .has-roles .wake-picker-body {
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
   min-height: min(300px, 52vh);
+}
+.has-roles.wide-roles .wake-picker-body {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+  min-height: min(520px, 72vh);
+}
+.has-roles.wide-roles .wake-seat-board {
+  width: min(100%, 340px, max(200px, calc(100dvh - 140px)));
+}
+.has-roles.wide-roles .wake-role-scroll ::v-deep .role-grid button {
+  width: clamp(72px, 8vw, 96px);
 }
 .wake-board-pane {
   display: grid;

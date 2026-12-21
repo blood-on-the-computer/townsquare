@@ -18,6 +18,11 @@
         ></span>
         <span class="text">{{ reminder.name }}</span>
       </li>
+      <template v-if="!stMode">
+        <li class="reminder advanced-token-open" @click="toggleModal('advancedToken')">
+          <span class="text">高级放置</span>
+        </li>
+      </template>
     </ul>
   </Modal>
 </template>
@@ -211,6 +216,10 @@ ul.reminders .reminder {
 
   &:hover {
     transform: scale(1.2);
+  }
+
+  &.advanced-token-open {
+    border-style: dashed;
   }
 }
 </style>
