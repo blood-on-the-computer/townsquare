@@ -1,5 +1,5 @@
 <template>
-  <div class="wake-seat-backdrop" @mousedown="keepFocus">
+  <div class="wake-seat-backdrop" @mousedown="keepFocus" @scroll.capture="hideAbility">
     <section
       class="wake-seat-picker"
       :style="windowStyle"
@@ -56,6 +56,8 @@
           <WakeRoleList
             v-if="scriptRoles.length"
             class="wake-role-scroll"
+            floating-ability
+            @preview="previewAbility"
             :roles="scriptRoles"
             :seats="seats"
             :selected="selectedRoles"
@@ -80,6 +82,7 @@
         @change="windowStyle = $event"
       />
     </section>
+    <div v-if="ability" ref="tooltip" class="wake-ability" role="tooltip">{{ ability }}</div>
   </div>
 </template>
 
@@ -111,6 +114,7 @@ export default {
       selectedRoleIds: [...this.initialRoleIds],
       selectedSeatPlayers: [],
       windowStyle: null,
+      ability: "",
     };
   },
   computed: {
@@ -184,7 +188,36 @@ export default {
   mounted() {
     this.$refs.cancel.focus();
   },
+  beforeDestroy() {
+    window.removeEventListener("resize", this.hideAbility);
+  },
   methods: {
+    hideAbility() {
+      this.ability = "";
+      window.removeEventListener("resize", this.hideAbility);
+    },
+    previewAbility(text, button) {
+      if (!text) return this.hideAbility();
+      this.ability = text;
+      window.addEventListener("resize", this.hideAbility);
+      this.$nextTick(() => {
+        const tip = this.$refs.tooltip;
+        if (!tip || !button.isConnected) return;
+        const rect = button.getBoundingClientRect();
+        const gap = 14;
+        const margin = 8;
+        const maxX = window.innerWidth - margin - tip.offsetWidth;
+        const maxY = window.innerHeight - margin - tip.offsetHeight;
+        const leftSide = rect.right + gap > maxX && rect.left > window.innerWidth - rect.right;
+        const x = leftSide ? rect.left - gap - tip.offsetWidth : rect.right + gap;
+        const center = rect.top + rect.height / 2;
+        const y = Math.max(margin, Math.min(maxY, center - tip.offsetHeight / 2));
+        tip.classList.toggle("on-left", leftSide);
+        tip.style.left = `${Math.max(margin, Math.min(maxX, x))}px`;
+        tip.style.top = `${y}px`;
+        tip.style.setProperty("--arrow-y", `${center - y}px`);
+      });
+    },
     iconFor(role) {
       return roleIconUrl(role, this.grimoire, this.iconStatusRev) || fallbackIcon;
     },
@@ -258,6 +291,37 @@ export default {
   place-items: center;
   padding: 10px;
   background: rgba(0, 0, 0, 0.3);
+}
+.wake-ability {
+  position: fixed;
+  z-index: 25;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: min(250px, 100vw - 16px);
+  max-height: calc(100vh - 16px);
+  padding: 5px 10px;
+  border: 3px solid black;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.85);
+  color: white;
+  font: 14px/1.4 system-ui, sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5));
+  &::before {
+    content: "";
+    position: absolute;
+    top: clamp(10px, var(--arrow-y), 100% - 10px);
+    right: 100%;
+    transform: translateY(-50%);
+    border: 10px solid transparent;
+    border-right-color: black;
+  }
+  &.on-left::before {
+    right: auto;
+    left: 100%;
+    border-color: transparent transparent transparent black;
+  }
 }
 .wake-seat-picker {
   box-sizing: border-box;

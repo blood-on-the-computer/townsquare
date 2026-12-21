@@ -17,7 +17,10 @@
       <button v-for="role in list" :key="role.id" type="button"
         :class="[role.team, { used: usage.has(String(role.id)) }]"
         :aria-label="role.name" :aria-pressed="String(!!order(role))"
-        :title="role.ability || ''" @click="$emit('pick', role)">
+        :title="floatingAbility ? null : role.ability || ''"
+        @pointerenter="floatingAbility && $event.pointerType !== 'touch' && $emit('preview', role.ability, $event.currentTarget)"
+        @pointerleave="floatingAbility && $emit('preview', '')"
+        @click="$emit('pick', role)">
         <Token :role="role" :tag="usage.get(String(role.id)) || ''" />
         <b v-if="ordered && order(role)" aria-hidden="true">{{ order(role) }}</b>
       </button>
@@ -38,6 +41,7 @@ export default {
     selected: { type: Array, required: true },
     ordered: Boolean,
     onlyUnused: Boolean,
+    floatingAbility: Boolean,
   },
   data() {
     return { search: "", team: "all", hideUsed: this.onlyUnused };
@@ -83,6 +87,7 @@ export default {
 
 <style scoped lang="scss">
 @import "../../vars.scss";
+.wake-role-scroll ::v-deep .token .ability { display: none; }
 .wake-role-list {
   min-width: 0;
   text-align: center;
