@@ -105,7 +105,6 @@ export default {
   props: {
     mode: { type: String, default: "players" },
     initialRoleIds: { type: Array, default: () => [] },
-    locallyRevealed: { type: Array, default: () => [] },
     single: Boolean,
     confirmLabel: { type: String, default: "完成" },
   },
@@ -136,11 +135,10 @@ export default {
     seats() {
       return this.players.map((player, index) => {
         const { role, isDead } = player;
-        const isHidden = this.grimoire.isPublic
-          ? !this.locallyRevealed.includes(player)
-          : this.session.isReview &&
-            !(this.session.reviewRevealed || []).includes(index) &&
-            !(role && role.team === "traveler" && !isDead);
+        const isHidden =
+          this.session.isReview &&
+          !(this.session.reviewRevealed || []).includes(index) &&
+          !(role && role.team === "traveler" && !isDead);
         // 选人可引用任何座位；选角色才要求座位显示可选角色。
         const canPickPlayer = !this.pickingRoles;
         if (!role || !role.id || isHidden) {

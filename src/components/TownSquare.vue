@@ -12,7 +12,6 @@
     <audio src="../assets/sounds/countdown.mp3" preload="auto" ref="countdownAudio"></audio>
     <ul class="circle" :class="['size-' + players.length]" :style="orientation">
       <Player
-        ref="seatPlayers"
         v-for="(player, index) in players"
         :key="index"
         :player="player"
@@ -334,12 +333,6 @@ export default {
     window.removeEventListener("resize", this.handleResize);
   },
   methods: {
-    locallyRevealedPlayers() {
-      if (!this.grimoire.isPublic) return [];
-      return (this.$refs.seatPlayers || [])
-        .filter((seat) => seat.isUnveiled)
-        .map((seat) => seat.player);
-    },
     toggleBluffs() {
       this.isBluffsOpen = !this.isBluffsOpen;
     },

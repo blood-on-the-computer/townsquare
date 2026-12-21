@@ -28,7 +28,7 @@
       <TownInfo v-if="players.length && !session.nomination"></TownInfo>
       <Vote v-if="session.nomination"></Vote>
     </transition>
-    <TownSquare ref="townSquare" />
+    <TownSquare />
     <Menu ref="menu" @trigger="handleTrigger($event)"></Menu>
     <ImageCropper ref="imageCropper"/>
     <EditionModal />
@@ -64,7 +64,6 @@
       :single="wakePicker.single"
       :confirm-label="wakePicker.confirmLabel"
       :initial-role-ids="wakePicker.roleIds"
-      :locally-revealed="wakePicker.locallyRevealed"
       @choose="finishWakePicker"
       @cancel="finishWakePicker()"
     />
@@ -228,8 +227,7 @@ export default {
   methods: {
     startWakePicker(origin, { mode, roleIds = [], single = false, confirmLabel }) {
       if (!this.modals[origin] || this.wakePicker) return;
-      const locallyRevealed = this.$refs.townSquare.locallyRevealedPlayers();
-      this.wakePicker = { origin, mode, roleIds, single, confirmLabel, locallyRevealed };
+      this.wakePicker = { origin, mode, roleIds, single, confirmLabel };
     },
     cancelWakePicker(origin) {
       if (this.wakePicker && this.wakePicker.origin === origin) {
