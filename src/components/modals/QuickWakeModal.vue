@@ -85,47 +85,19 @@
 
         <!-- 下面按当前选中的空位类型换不同的选择器 -->
         <div class="qw-picker" v-if="activeDef">
-          <!-- 角色：沿用城镇广场的圆牌风格（ul.tokens） -->
-          <template v-if="activeType === 'role'">
-            <div class="qw-tools">
-              <input class="qw-search" v-model="search" placeholder="搜索角色名或能力" />
-              <div class="qw-tabs">
-                <button
-                  v-for="tab in tabs"
-                  :key="tab.key"
-                  class="qw-tab"
-                  :class="{ on: team === tab.key }"
-                  @click="team = tab.key"
-                >
-                  {{ tab.label }}
-                </button>
-                <button class="qw-tab" :class="{ on: hideUsed }" @click="hideUsed = !hideUsed">
-                  只看不在场
-                </button>
-              </div>
-            </div>
-
-            <p class="qw-count">
-              共 {{ list.length }} 张牌
-              <span class="qw-tip">已在场的牌会标出座位号，需要时也能选</span>
-            </p>
-
-            <ul class="tokens">
-              <li
-                v-for="role in list"
-                :key="role.id"
-                :class="[role.team, { used: !!usedBy(role), current: isPicked(role) }]"
-                :title="role.ability || ''"
-                @click="pickRole(role)"
-              >
-                <Token :role="role" :tag="usedBy(role) ? usedBy(role) + '号' : ''" />
-              </li>
-            </ul>
-            <p class="qw-empty" v-if="!list.length">没有匹配的角色，换个关键词或类型试试。</p>
-          </template>
+          <keep-alive>
+            <WakeRoleList
+              v-if="activeType === 'role'"
+              :roles="allRoles"
+              :seats="players"
+              :selected="Object.values(picked)"
+              :only-unused="phrase.onlyUnused === true"
+              @pick="pickRole"
+            />
+          </keep-alive>
 
           <!-- 善良 / 邪恶 -->
-          <div class="qw-align" v-else-if="activeType === 'align'">
+          <div class="qw-align" v-if="activeType === 'align'">
             <button
               class="qw-align-btn good"
               :class="{ on: picked[active] === 'good' }"
@@ -243,6 +215,7 @@
 <script>
 import Modal from "./Modal";
 import Token from "../Token";
+import WakeRoleList from "./WakeRoleList.vue";
 import { mapState } from "vuex";
 import {
   QUICK_PHRASES,
@@ -269,16 +242,13 @@ const ROLE_TEAMS = ["townsfolk", "outsider", "minion", "demon"];
 
 export default {
   name: "QuickWakeModal",
-  components: { Modal, Token },
+  components: { Modal, Token, WakeRoleList },
   data() {
     return {
       phrases: QUICK_PHRASES,
       current: null,
       picked: {},
       active: "",
-      search: "",
-      team: "all",
-      hideUsed: false,
       showing: false,
       ALIGN_LABEL,
       goodIcon,
@@ -301,42 +271,6 @@ export default {
           ? this.roles
           : [];
       return roles.filter(role => ROLE_TEAMS.includes(role.team));
-    },
-    // 阵容 tab：全部 + 四个阵营，文字取自 stores 的 teamsNames
-    tabs() {
-      const names = this.$store.state.teamsNames || {};
-      return [
-        { key: "all", label: "全部" },
-        ...ROLE_TEAMS.map(t => ({ key: t, label: names[t] || t }))
-      ];
-    },
-    // 已上场的牌 → 座位号（给「已在场」标记和「只看不在场」用）
-    usage() {
-      const map = new Map();
-      (this.players || []).forEach((player, index) => {
-        const roleId = player && player.role && player.role.id;
-        if (!roleId) return;
-        const seats = map.get(String(roleId)) || [];
-        seats.push(index + 1);
-        map.set(String(roleId), seats);
-      });
-      return map;
-    },
-    // 选择器里实际显示的角色，按搜索词 / 阵营 / 只看不在场过滤
-    list() {
-      let list = this.allRoles;
-      if (this.team !== "all") list = list.filter(role => role.team === this.team);
-      if (this.hideUsed) list = list.filter(role => !this.usage.has(String(role.id)));
-      const kw = (this.search || "").trim();
-      if (kw) {
-        const low = kw.toLowerCase();
-        list = list.filter(
-          role =>
-            (role.name || "").toLowerCase().includes(low) ||
-            (role.ability || "").toLowerCase().includes(low)
-        );
-      }
-      return list;
     },
     activeDef() {
       return slotDef(this.phrase, this.active);
@@ -375,9 +309,6 @@ export default {
         this.showing = false;
         this.picked = {};
         this.active = "";
-        this.search = "";
-        this.team = "all";
-        this.hideUsed = false;
         this.$store.commit("quickWake/setQuickReturnTo", null);
       }
     }
@@ -396,9 +327,6 @@ export default {
     openPhrase(item) {
       this.current = item;
       this.picked = defaultPicked(item);
-      this.search = "";
-      this.team = "all";
-      this.hideUsed = item.onlyUnused === true;
       this.showing = false;
       this.active = item.firstSlot || this.firstEmpty();
     },
@@ -420,19 +348,6 @@ export default {
       const slots = (this.phrase && this.phrase.slots) || [];
       const empty = slots.find(slot => !this.picked[slot.key]);
       return (empty || slots[0] || {}).key || "";
-    },
-    teamLabel(team) {
-      const names = this.$store.state.teamsNames || {};
-      return names[team] || team;
-    },
-    usedBy(role) {
-      const seats = this.usage.get(String(role.id));
-      return seats ? seats.join("、") : "";
-    },
-    isPicked(role) {
-      return Object.keys(this.picked).some(
-        key => this.picked[key] && this.picked[key].id === role.id
-      );
     },
     pickRole(role) {
       // 只往「角色」格里写角色对象，避免类型错配时把牌塞进座位号 / 数字格
@@ -646,95 +561,6 @@ export default {
 
   .qw-picker {
     margin-top: 14px;
-  }
-
-  .qw-tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    justify-content: center;
-    margin-bottom: 8px;
-  }
-  .qw-search {
-    flex: 1 1 180px;
-    max-width: 260px;
-    padding: 6px 10px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    background: rgba(0, 0, 0, 0.35);
-    color: inherit;
-  }
-  .qw-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .qw-tab {
-    padding: 5px 12px;
-    border-radius: 14px;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-    &.on {
-      background: rgba(255, 215, 94, 0.9);
-      color: #000;
-      border-color: #ffd75e;
-    }
-  }
-  .qw-count {
-    text-align: center;
-    font-size: 85%;
-    opacity: 0.75;
-    margin: 4px 0 8px;
-    .qw-tip {
-      margin-left: 6px;
-      opacity: 0.7;
-    }
-  }
-
-  /* 角色网格：沿用城镇广场的圆牌风格 */
-  ul.tokens {
-    max-width: none;
-    margin: 0 auto;
-    li {
-      border-radius: 50%;
-      margin: 5px;
-      width: clamp(52px, 7vw, 72px);
-      flex: none;
-      opacity: 0.7;
-      transition: all 250ms;
-      cursor: pointer;
-      &.current {
-        opacity: 1;
-        box-shadow: 0 0 0 3px #ffd75e, 0 0 14px rgba(255, 215, 94, 0.6);
-      }
-      &.used {
-        opacity: 0.95;
-      }
-      &.townsfolk {
-        box-shadow: 0 0 10px $townsfolk, 0 0 10px #004cff;
-      }
-      &.outsider {
-        box-shadow: 0 0 10px $outsider, 0 0 10px $outsider;
-      }
-      &.minion {
-        box-shadow: 0 0 10px $minion, 0 0 10px $minion;
-      }
-      &.demon {
-        box-shadow: 0 0 10px $demon, 0 0 10px $demon;
-      }
-      &:hover {
-        transform: scale(1.15);
-        z-index: 10;
-        opacity: 1;
-      }
-    }
-  }
-  .qw-empty {
-    text-align: center;
-    opacity: 0.7;
   }
 
   .qw-align {

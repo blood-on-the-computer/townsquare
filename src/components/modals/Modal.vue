@@ -4,6 +4,8 @@
       <div
         class="modal"
         :class="{ maximized: isMaximized || forceMaximized, [name]: true }"
+        :style="windowStyle"
+        :data-resized="windowStyle ? '' : null"
         role="dialog"
         aria-labelledby="modalTitle"
         aria-describedby="modalDescription"
@@ -25,14 +27,24 @@
         <div class="slot">
           <slot></slot>
         </div>
+        <WindowHandles
+          v-if="draggableWindow && !isMaximized && !forceMaximized"
+          movable
+          :layout-key="name"
+          :min-width="420"
+          @change="windowStyle = $event"
+        />
       </div>
     </div>
   </transition>
 </template>
 
 <script>
+import WindowHandles from "./WindowHandles.vue";
 export default {
+  components: { WindowHandles },
   props: {
+    draggableWindow: Boolean,
     name: {
       type: String,
       default: ""
@@ -53,6 +65,7 @@ export default {
   },
   data: function() {
     return {
+      windowStyle: null,
       isMaximized: false
     };
   },

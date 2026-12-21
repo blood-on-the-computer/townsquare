@@ -1,10 +1,23 @@
 <template>
   <section class="wake-history-section">
     <header>
-      <h4>唤醒记录</h4>
-      <small>{{ entries.length }} 条 · 最新在前</small>
+      <h4>
+        <button
+          v-if="collapsible && !desktop"
+          type="button"
+          class="wake-history-toggle"
+          :aria-expanded="expanded ? 'true' : 'false'"
+          @click="toggleHistory"
+        >
+          <span aria-hidden="true">{{ expanded ? "▾" : "▸" }}</span>
+          唤醒记录
+        </button>
+        <template v-else>唤醒记录</template>
+      </h4>
+      <small>{{ entries.length }} 条</small>
     </header>
     <div
+      v-show="desktop || !collapsible || expanded"
       class="wake-history"
       ref="history"
       aria-live="polite"
@@ -32,7 +45,13 @@
 </template>
 <script>
 export default {
-  props: { messages: { type: Array, default: () => [] } },
+  props: {
+    messages: { type: Array, default: () => [] },
+    collapsible: Boolean,
+  },
+  data() {
+    return { expanded: false, desktop: false };
+  },
   computed: {
     entries() {
       const entries = [];
@@ -61,26 +80,64 @@ export default {
       });
       return entries.sort(
         (a, b) =>
-          (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) ||
-          Number(!!b.isReply) - Number(!!a.isReply),
+          (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) ||
+          Number(!!a.isReply) - Number(!!b.isReply),
       );
     },
   },
   watch: {
-    entries: {
-      deep: true,
-      handler() {
+    entries() {
+      const box = this.$refs.history;
+      // 在重绘前判断是否还在看最新记录，避免打断向上翻阅。
+      if (
+        box &&
+        box.clientHeight &&
+        box.scrollHeight - box.clientHeight - box.scrollTop <= 12
+      ) {
         this.$nextTick(this.scrollToLatest);
-      },
+      }
     },
   },
   mounted() {
-    this.scrollToLatest();
+    this.desktopQuery = window.matchMedia(
+      "(min-width: 521px) and (min-height: 380px) and (any-pointer: fine)",
+    );
+    this.desktopQuery.addListener(this.syncDesktop);
+    this.syncDesktop();
+  },
+  beforeDestroy() {
+    this.desktopQuery.removeListener(this.syncDesktop);
+    if (this.sizeObserver) this.sizeObserver.disconnect();
   },
   methods: {
+    syncDesktop() {
+      this.desktop = this.desktopQuery.matches;
+      const panel = this.$el.closest(".wake-panel");
+      const modal = this.$el.closest(".modal");
+      if (this.sizeObserver) this.sizeObserver.disconnect();
+      if (panel && modal && this.desktop && window.ResizeObserver) {
+        const list = this.$refs.history;
+        this.sizeObserver = new window.ResizeObserver(() => {
+          if (!panel.offsetHeight) return;
+          // 只允许列表缩至零；标题、操作区、提示和窗口边框均计入下限。
+          const fixed = panel.getBoundingClientRect().height - list.getBoundingClientRect().height;
+          const frame = modal.offsetHeight - modal.clientHeight;
+          modal.style.setProperty("--wake-min", `${fixed + frame}px`);
+        });
+        this.sizeObserver.observe(panel);
+        this.sizeObserver.observe(list);
+      } else if (modal) {
+        modal.style.removeProperty("--wake-min");
+      }
+      this.$nextTick(this.scrollToLatest);
+    },
+    toggleHistory() {
+      this.expanded = !this.expanded;
+      if (this.expanded) this.$nextTick(this.scrollToLatest);
+    },
     scrollToLatest() {
       const box = this.$refs.history;
-      if (box) box.scrollTop = 0;
+      if (box && box.clientHeight) box.scrollTop = box.scrollHeight;
     },
     formatTime(value) {
       const date = new Date(value);
@@ -112,7 +169,7 @@ export default {
   padding: 10px 14px;
   border-top: 1px solid #383b44;
   text-align: left;
-  color: #e4e7ed;
+  color: #fff;
   header {
     display: flex;
     align-items: center;
@@ -126,6 +183,17 @@ export default {
     font-size: 14px;
     line-height: 1.5;
     color: inherit;
+  }
+  h4 button.wake-history-toggle {
+    padding-inline: 5px;
+    border-color: transparent;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+
+    span {
+      margin-right: 3px;
+    }
   }
   header small {
     font-size: 11px;
@@ -170,6 +238,34 @@ export default {
   .empty {
     color: #aab1bc;
     font-size: 12px;
+  }
+}
+</style>
+
+<style lang="scss">
+// 跨越 Modal 的 slot 与两端面板，只在桌面窗口有明确高度时分配剩余空间。
+@media (min-width: 521px) and (min-height: 380px) and (any-pointer: fine) {
+  .modal:is(.directed-wake, .player-wake):is([data-resized], .maximized) {
+    > .slot {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: auto;
+    }
+    .wake-panel, .dw-body, .wake-history-section {
+      display: flex;
+      flex-direction: column;
+      flex: 1 0 auto;
+      > * { flex-shrink: 0; }
+    }
+    .dw-body { overflow: visible; }
+    .wake-history {
+      flex: 1 0 0px;
+      height: 0;
+      min-height: 0;
+      max-height: none;
+    }
   }
 }
 </style>
