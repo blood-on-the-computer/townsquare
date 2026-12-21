@@ -104,6 +104,7 @@ import Modal from "./Modal";
 import { mapMutations, mapState } from "vuex";
 import { roleIconUrl } from "../../logic/roleIcon";
 import iconMixin from "../../logic/iconMixin";
+import { hasLostAbilityReminder } from "../../logic/reminders";
 
 export default {
   mixins: [iconMixin],
@@ -178,8 +179,10 @@ export default {
         );
       }
       this.roles.forEach(role => {
-        const players = this.players.filter(p => p.role.id === role.id);
-        if (role.firstNight && (role.team !== "traveler" || players.length)) {
+        const allPlayers = this.players.filter(p => p.role.id === role.id);
+        const players = allPlayers.filter(p => !hasLostAbilityReminder(p));
+        const allLost = allPlayers.length > 0 && players.length === 0;
+        if (!allLost && role.firstNight && (role.team !== "traveler" || players.length)) {
           if(players.length > 0 && !players[0].id) players[0].name = "";
           rolesFirstNight.push(Object.assign({ players }, role));
         }
@@ -200,8 +203,10 @@ export default {
     rolesOtherNight: function() {
       const rolesOtherNight = [];
       this.roles.forEach(role => {
-        const players = this.players.filter(p => p.role.id === role.id);
-        if (role.otherNight && (role.team !== "traveler" || players.length)) {
+        const allPlayers = this.players.filter(p => p.role.id === role.id);
+        const players = allPlayers.filter(p => !hasLostAbilityReminder(p));
+        const allLost = allPlayers.length > 0 && players.length === 0;
+        if (!allLost && role.otherNight && (role.team !== "traveler" || players.length)) {
           if(players.length > 0 && !players[0].id) players[0].name = "";
           rolesOtherNight.push(Object.assign({ players }, role));
         }

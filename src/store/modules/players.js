@@ -1,5 +1,6 @@
 import Vue from "vue";
 import { avatarUrl } from "../../logic/avatar";
+import { hasLostAbilityReminder } from "../../logic/reminders";
 
 const NEWPLAYER = {
   name: "",
@@ -79,6 +80,10 @@ const getters = {
     otherNight.sort((a, b) => a - b);
     const nightOrder = new Map();
     players.forEach(player => {
+      if (hasLostAbilityReminder(player)) {
+        nightOrder.set(player, { first: 0, other: 0 });
+        return;
+      }
       const first = Math.max(customFirstNight ? firstNight.indexOf(firstNightOrder.indexOf(player.role.id)) : firstNight.indexOf(player.role.firstNight), 0);
       const other = Math.max(customOtherNight ? otherNight.indexOf(otherNightOrder.indexOf(player.role.id)) : otherNight.indexOf(player.role.otherNight), 0);
       nightOrder.set(player, { first, other });

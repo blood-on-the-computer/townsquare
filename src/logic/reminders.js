@@ -44,6 +44,16 @@ export function isReminderInverted(item, ids) {
   return !!(item && item.role != null && ids && ids.has(String(item.role)));
 }
 
+/** 座位旁有没有「失去能力」提示标记：有的话，这个角色不再进入夜序 */
+export function hasLostAbilityReminder(player) {
+  if (!player) return false;
+  return [player.reminders, player.stReminders].some(list =>
+    (Array.isArray(list) ? list : []).some(
+      item => item && String(item.name || "").trim() === "失去能力"
+    )
+  );
+}
+
 /** 把标记列表拆成「留下的」和「该角色带来的」 */
 export function splitRoleReminders(list, role) {
   const kept = [];

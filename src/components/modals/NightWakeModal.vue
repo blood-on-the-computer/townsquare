@@ -126,6 +126,7 @@ import Modal from "./Modal";
 import { mapMutations, mapState } from "vuex";
 import { roleIconUrl } from "../../logic/roleIcon";
 import iconMixin from "../../logic/iconMixin";
+import { hasLostAbilityReminder } from "../../logic/reminders";
 
 export default {
   name: "NightWakeModal",
@@ -166,6 +167,7 @@ export default {
       this.players.forEach((player, index) => {
         const role = player.role;
         if (!role || !role.id) return;
+        if (hasLostAbilityReminder(player)) return;
         const raw = this.isFirst ? role.firstNight : role.otherNight;
         const ord = Number(raw) || 0;
         if (!ord) return; // 本夜不行动
