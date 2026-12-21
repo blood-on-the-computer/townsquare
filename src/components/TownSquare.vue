@@ -99,7 +99,7 @@
           class="reminder"
           v-for="(token, index) in stTokens"
           :key="'sttoken-' + index"
-          :class="[token.role]"
+          :class="[token.role, { inverted: isReminderInverted(token) }]"
 
           @click.stop="removeStToken(index)"
         >
@@ -186,6 +186,10 @@ import ReminderModal from "./modals/ReminderModal";
 import RoleModal from "./modals/RoleModal";
 import { reminderIconUrl } from "../logic/roleIcon";
 import iconMixin from "../logic/iconMixin";
+import {
+  poisonedRoleIds as getPoisonedRoleIds,
+  isReminderInverted as isReminderInvertedByRole
+} from "../logic/reminders";
 
 export default {
   mixins: [iconMixin],
@@ -333,6 +337,9 @@ export default {
     window.removeEventListener("resize", this.handleResize);
   },
   methods: {
+    isReminderInverted(token) {
+      return isReminderInvertedByRole(token, getPoisonedRoleIds(this.players));
+    },
     toggleBluffs() {
       this.isBluffsOpen = !this.isBluffsOpen;
     },
@@ -948,6 +955,10 @@ export default {
     box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
     transition: all 200ms;
     cursor: pointer;
+
+    &.inverted {
+      rotate: 180deg;
+    }
 
     .text {
       line-height: 90%;

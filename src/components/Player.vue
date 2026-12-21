@@ -300,7 +300,7 @@
         class="reminder"
         :key="reminder.role + ' ' + reminder.name"
         v-for="reminder in reminders"
-        :class="[reminder.role]"
+        :class="[reminder.role, { inverted: isReminderInverted(reminder) }]"
         @click="removeReminder(reminder)"
       >
         <span
@@ -319,7 +319,12 @@
 
 <script>
 import Token from "./Token";
-import { sweepAndCommit, describeRemoved } from "../logic/reminders";
+import {
+  sweepAndCommit,
+  describeRemoved,
+  poisonedRoleIds as getPoisonedRoleIds,
+  isReminderInverted as isReminderInvertedByRole
+} from "../logic/reminders";
 import { reminderIconUrl } from "../logic/roleIcon";
 import { avatarUrl } from "../logic/avatar";
 import iconMixin from "../logic/iconMixin";
@@ -410,6 +415,10 @@ export default {
         (this.session.isReview ? this.player.stReminders : this.player.reminders);
       return reminders;
     },
+    // 全场处于中毒 / 醉酒的角色 id：该角色散落在场上的提示标记都要倒过来
+    poisonedRoleIds() {
+      return getPoisonedRoleIds(this.players);
+    },
     // 本座位玩家是否离线：有 player.id、且不是说书人座椅('host')，
     // 且该 id 不在服务器推送的在线集合里 → 判定离线（无宽限期，连不上即离线）。
     isOffline: function() {
@@ -466,6 +475,9 @@ export default {
   },
   methods: {
     reminderIconUrl,
+    isReminderInverted(reminder) {
+      return isReminderInvertedByRole(reminder, this.poisonedRoleIds);
+    },
     avatarUrl,
     // 头像 404 时退回默认头像（只回退一次，避免死循环）
     onAvatarError(event) {
@@ -1644,6 +1656,12 @@ li.move:not(.from) .player .overlay svg.move {
   box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
   transition: all 200ms;
   cursor: pointer;
+
+  &.inverted {
+    /* on-circle 给 > * 设了 transform: rotate(-角度) 抵消座位旋转，优先级高于这里；
+       用独立的 rotate 属性叠加 180°，才能盖过 transform 的抵消旋转 */
+    rotate: 180deg;
+  }
 
   .text {
     line-height: 90%;

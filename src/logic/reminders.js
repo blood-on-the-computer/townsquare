@@ -17,6 +17,33 @@ export function isRoleLocalReminder(item, role) {
   return !globalNames.includes(item.name);
 }
 
+/** 这枚提示标记会不会让角色「中毒 / 醉酒」（中毒、醉酒、醉酒1~3、善良中毒、全员醉酒…） */
+export function isPoisonDrunkReminder(item) {
+  return !!(item && /中毒|醉酒/.test(String(item.name || "")));
+}
+
+/**
+ * 场上处于中毒 / 醉酒的角色 id 集合：座位旁有中毒 / 醉酒提示标记的，
+ * 就是他这个角色中毒 / 醉酒了。之后「来自该角色」的所有提示标记都要倒过来。
+ */
+export function poisonedRoleIds(players) {
+  const ids = new Set();
+  (Array.isArray(players) ? players : []).forEach(player => {
+    if (!player || !player.role || !player.role.id) return;
+    const reminders = [].concat(
+      Array.isArray(player.reminders) ? player.reminders : [],
+      Array.isArray(player.stReminders) ? player.stReminders : []
+    );
+    if (reminders.some(isPoisonDrunkReminder)) ids.add(String(player.role.id));
+  });
+  return ids;
+}
+
+/** 这枚提示标记是否「来自」一个中毒 / 醉酒的角色（是则倒转 180°） */
+export function isReminderInverted(item, ids) {
+  return !!(item && item.role != null && ids && ids.has(String(item.role)));
+}
+
 /** 把标记列表拆成「留下的」和「该角色带来的」 */
 export function splitRoleReminders(list, role) {
   const kept = [];
