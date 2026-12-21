@@ -31,12 +31,25 @@ export const TEAM_CN = {
 
 export const TEAMS = ["townsfolk", "outsider", "minion", "demon"];
 
+/** 从当前剧本的角色表（Vuex state.roles / 普通数组）里按角色名找角色定义 */
+function findRoleByName(name, roleSet) {
+  if (!roleSet) return null;
+  const list =
+    roleSet instanceof Map
+      ? Array.from(roleSet.values())
+      : Array.isArray(roleSet)
+        ? roleSet
+        : [];
+  return list.find(role => role && role.name === name && role.id) || null;
+}
+
 /** 第一层效果签名：区间用 [左值, 右值] 表示，实际结算取左值 */
 const S = cfg => ({
   outsider: null,
   minion: null,
   demon: null,
   clearMinion: false, // 移除全部爪牙（如"由你决定谁是什么爪牙"）
+  namedRoles: [], // 点名角色：{ id, name, team, count }，如「落难少女 +1」
   note: "",
   ...cfg
 });
@@ -111,7 +124,7 @@ const isSigned = s => /[+＋\-−]/.test(String(s || ""));
  * @param {boolean} loose true = 全文模式，要求附近有增减词；false = 方括号模式，作者已显式约定
  * @returns {object|null}
  */
-function scanRange(text, loose) {
+function scanRange(text, loose, roleSet) {
   // 括号里若是「…在场」这类条件/说明句（且没有正负号），不是配比增减，直接跳过
   if (!loose && /在场/.test(text) && !HAS_SIGN.test(text)) return null;
   const eff = S({});
@@ -134,6 +147,26 @@ function scanRange(text, loose) {
     if (loose && !explicit && !contextHasVerb(text, m.index, m[0].length)) continue;
     put(toNum(m[2]), m[3] ? toNum(m[3]) : toNum(m[2]), m[1]);
   }
+  // `[+落难少女]` / `[+0~2村夫，…]`：+号后面先是数量（可为区间），再是角色名
+  const named = /^\s*[+＋]\s*(?:(\d+)\s*[~～至到\-−—]\s*(\d+)|(\d+))?\s*([^\d\s，,。；;]+)/.exec(text);
+  if (!hit && named) {
+    const target = findRoleByName(named[4], roleSet);
+    if (target && TEAMS.includes(target.team)) {
+      const hasRange = named[1] !== undefined;
+      const hasNumber = hasRange || named[3] !== undefined;
+      const low = hasRange ? toNum(named[1]) : hasNumber ? toNum(named[3]) : 1;
+      const high = hasRange ? toNum(named[2]) : low;
+      eff.namedRoles.push({
+        id: target.id,
+        name: target.name,
+        team: target.team,
+        min: low,
+        max: high,
+        repeatable: hasNumber
+      });
+      hit = true;
+    }
+  }
   const anyOutsider = ANY_OUTSIDER_REV.test(text) || (ANY_OUTSIDER_FWD.test(text) && HAS_SIGN.test(text));
   if (anyOutsider && (!loose || !ACTIVE_CHOICE.test(text))) {
     eff.outsider = [-1, 3]; // 「任意数量」按左值取 -1
@@ -155,12 +188,18 @@ function sanitize(eff, role) {
   if (eff.clearMinion && !CAN_CLEAR_MINION.includes(role.team)) {
     eff.clearMinion = false;
   }
-  const real = !!(eff.clearMinion || eff.outsider || eff.minion || eff.demon);
+  const real = !!(
+    eff.clearMinion ||
+    eff.outsider ||
+    eff.minion ||
+    eff.demon ||
+    (eff.namedRoles && eff.namedRoles.length)
+  );
   return real ? eff : null;
 }
 
 /** 第一层：这个角色带来的设置调整（只改人数）；没有则 null */
-export function setupEffectOf(role) {
+export function setupEffectOf(role, roleSet) {
   if (!role || !TEAMS.includes(role.team)) return null; // 旅行者 / 传说角色不参与配比
   if (perceptionOf(role)) return null; // 认知覆盖归第二层，别重复扣人
 
@@ -168,11 +207,11 @@ export function setupEffectOf(role) {
 
   // ① 方括号段：作者显式写明的配比约定，置信最高
   for (const m of text.matchAll(BRACKET)) {
-    const eff = sanitize(scanRange(m[1], false), role);
+    const eff = sanitize(scanRange(m[1], false, roleSet), role);
     if (eff) return eff;
   }
   // ② 全文：必须带上「增加/额外/减少/移除」这类词，否则一个字都不动
-  const loose = sanitize(scanRange(text, true), role);
+  const loose = sanitize(scanRange(text, true, roleSet), role);
   if (loose) return loose;
   // ③ 剧本标了 setup、文案又提到阵营，却读不出数值：交给人判断，绝不瞎猜
   if (role.setup === true && /外来者|镇民|爪牙|恶魔/.test(text)) {
@@ -226,6 +265,9 @@ const signed = n => (n > 0 ? `+${n}` : String(n));
 /** 调整有多个方向时统一取左值 */
 export const applyValue = range => (range ? range[0] : 0);
 
+const namedCountText = r =>
+  r.min === r.max ? signed(r.min) : `${r.min}~${r.max}`;
+
 /** 一句话说明这个角色实际带来的调整（用于提示条 / 结算回执，同样只写生效值） */
 export function effectLabel(eff) {
   if (!eff) return "";
@@ -234,6 +276,7 @@ export function effectLabel(eff) {
   if (eff.outsider) parts.push(`外来者 ${signed(applyValue(eff.outsider))}`);
   if (eff.minion) parts.push(`爪牙 ${signed(applyValue(eff.minion))}`);
   if (eff.demon) parts.push(`恶魔 ${signed(applyValue(eff.demon))}`);
+  (eff.namedRoles || []).forEach(r => parts.push(`${r.name} ${namedCountText(r)}`));
   if (eff.note) parts.push(eff.note);
   return parts.join("，");
 }
@@ -257,6 +300,7 @@ export function deltaLabel(eff) {
   each(TEAM_CN.outsider, eff.outsider);
   each(TEAM_CN.minion, eff.minion);
   each(TEAM_CN.demon, eff.demon);
+  (eff.namedRoles || []).forEach(r => parts.push(`${r.name} ${namedCountText(r)}`));
   return parts.join("，");
 }
 
@@ -280,17 +324,20 @@ export function effectDetail(eff) {
   each(TEAM_CN.outsider, eff.outsider);
   each(TEAM_CN.minion, eff.minion);
   each(TEAM_CN.demon, eff.demon);
+  (eff.namedRoles || []).forEach(r =>
+    bits.push(`${r.name} ${namedCountText(r)}${r.min === r.max ? "（固定）" : "（随机）"}`)
+  );
   if (eff.note) bits.push(eff.note);
   return bits.join("；");
 }
 
 /** 已勾选角色里属于第一层的 */
-export function selectedSetupEffects(roles) {
+export function selectedSetupEffects(roles, roleSet) {
   const out = [];
   const seen = new Set();
   (roles || []).forEach(role => {
     if (!role || !role.selected) return;
-    const eff = setupEffectOf(role);
+    const eff = setupEffectOf(role, roleSet);
     if (!eff) return;
     const key = role.id || role.name;
     if (seen.has(key)) return;
@@ -348,6 +395,9 @@ export function computeTargets({
     if (eff.minion) t.minion += applyValue(eff.minion);
     if (eff.demon) t.demon += applyValue(eff.demon);
     if (eff.clearMinion) clearMinion = true;
+    (eff.namedRoles || []).forEach(r => {
+      t[r.team] += r.min;
+    });
   });
   if (clearMinion) t.minion = 0;
   t.minion = Math.max(0, t.minion);

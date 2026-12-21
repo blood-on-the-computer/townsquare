@@ -270,7 +270,7 @@ export default {
     },
     /** 已勾选角色里带设置调整的那些（第一层：只改人数） */
     setupEffects: function() {
-      return selectedSetupEffects(this.pickedRoles);
+      return selectedSetupEffects(this.pickedRoles, this.roles);
     },
     /** 已勾选角色里属于认知覆盖的那些（第二层：换成另一阵营的牌，含已移出牌堆的） */
     perceptions: function() {
@@ -286,7 +286,11 @@ export default {
      */
     hasAdjustment: function() {
       const real = this.setupEffects.some(({ eff }) => {
-        return !!(eff && (eff.clearMinion || eff.outsider || eff.minion || eff.demon));
+        return !!(
+          eff &&
+          (eff.clearMinion || eff.outsider || eff.minion || eff.demon ||
+            (eff.namedRoles && eff.namedRoles.length))
+        );
       });
       return real || this.perceptions.length > 0;
     },
@@ -588,7 +592,7 @@ export default {
       const onStage = roles.filter(role => role.selected);
       if (!onStage.length) return null;
       const tiers = [
-        onStage.filter(role => !role.coverOf && !setupEffectOf(role) && !perceptionOf(role)),
+        onStage.filter(role => !role.coverOf && !setupEffectOf(role, this.roles) && !perceptionOf(role)),
         onStage.filter(role => !role.coverOf),
         onStage
       ];
@@ -727,6 +731,47 @@ export default {
       }
     },
     /**
+     * 点名角色的设置调整（如巡山人 [+落难少女]）：
+     * 从对应阵营里找到这「一个指定角色」加/减 count 张，人数仍由镇民对冲。
+     */
+    shiftNamedRole(spec, delta, excludeId, amount) {
+      const team = spec.team;
+      if (!team || this.targets[team] === undefined) return null;
+      const role = (this.roleSelection[team] || []).find(
+        r => r && r.name === spec.name && !r.coverOf && !r.detached
+      );
+      if (!role) return null;
+      let count;
+      if (Number.isFinite(amount)) {
+        count = amount;
+      } else if (spec.repeatable) {
+        const low = Number(spec.min) || 0;
+        const high = Number(spec.max) || low;
+        count = Math.floor(Math.random() * (high - low + 1)) + low;
+      } else {
+        // 不带数量的 [+落难少女]：只是在场要求；已经在场就不再叠一张
+        if ((role.selected || 0) > 0) return null;
+        count = 1;
+      }
+      if (!count) return null;
+      if (delta > 0) {
+        if ((this.targets.townsfolk || 0) < count) return null;
+        role.selected = (role.selected || 0) + count;
+        if (role.selected > 1) this.allowMultiple = true;
+        const from = this.targets[team] || 0;
+        this.$set(this.targets, team, from + count);
+        this.nudgeTeam("townsfolk", -count, { excludeId, quiet: true, allowEmpty: true });
+        return { team, name: spec.name, from, to: from + count, count };
+      }
+      if ((role.selected || 0) < count) return null;
+      role.selected -= count;
+      const from = this.targets[team] || 0;
+      const to = Math.max(0, from - count);
+      this.$set(this.targets, team, to);
+      this.nudgeTeam("townsfolk", count, { excludeId, quiet: true, allowEmpty: true });
+      return { team, name: spec.name, from, to, count };
+    },
+    /**
      * 只结算「这一张牌」的设置调整（增量，不改别的牌）：
      *   sign = +1 加入 / −1 取消。调整只搬座位，所以每一笔都由镇民反向承接。
      *
@@ -737,8 +782,9 @@ export default {
      * @returns {String} 给提示条用的一句话（没有调整则空串）
      */
     applySetupEffect(role, sign) {
-      const eff = setupEffectOf(role);
+      const eff = setupEffectOf(role, this.roles);
       if (!eff) return "";
+      const named = eff.namedRoles || [];
       const pairs = [];
       const put = res => {
         if (!res) return;
@@ -752,10 +798,24 @@ export default {
         this.ensureCovers();
         if (!pairs.length) return "";
         const text = pairs
-          .map(p => `${TEAM_CN[p.team]} ${p.from} → ${p.to}`)
+          .map(p => `${p.name || TEAM_CN[p.team]} ${p.from} → ${p.to}`)
           .join("、");
         return `${role.name} ${sign > 0 ? "设置调整已生效" : "设置调整已撤销"}：${text}`;
       };
+
+      // ── 点名角色（如 [+落难少女]）：按名字找角色，作用选/取消选，不随机 ──
+      if (sign < 0 && role._appliedNamed) {
+        const appliedNamed = role._appliedNamed;
+        this.$delete(role, "_appliedNamed");
+        const text = appliedNamed
+          .map(spec => {
+            const res = this.shiftNamedRole(spec, -1, role.id, spec.appliedCount);
+            return res ? `${spec.name} ${res.from} → ${res.to}` : "";
+          })
+          .filter(Boolean)
+          .join("、");
+        return text ? `${role.name} 设置调整已撤销：${text}` : "";
+      }
 
       // ── 撤销：按记录的增量回滚 ──
       if (sign < 0 && role._applied) {
@@ -816,6 +876,18 @@ export default {
           })
         );
       });
+
+      if (named.length) {
+        const appliedNamed = [];
+        named.forEach(spec => {
+          const res = this.shiftNamedRole(spec, 1, role.id);
+          if (res) {
+            appliedNamed.push(Object.assign({}, spec, { appliedCount: res.count }));
+            pairs.push({ team: res.team, from: res.from, to: res.to, name: res.name });
+          }
+        });
+        if (appliedNamed.length) this.$set(role, "_appliedNamed", appliedNamed);
+      }
 
       if (Object.keys(applied).length) this.$set(role, "_applied", applied);
       return finish();
@@ -949,7 +1021,7 @@ export default {
           role => !role.selected && !role.coverOf && !perceptionOf(role) && !role.detached
         );
         // 补位优先挑普通牌：带设置调整的牌补进来还得再结算一次，没必要给自己找麻烦
-        const plain = pool.filter(role => !setupEffectOf(role));
+        const plain = pool.filter(role => !setupEffectOf(role, this.roles));
         let diff = (this.targets[team] || 0) - this.teamSelected(team);
         while (diff > 0 && pool.length) {
           const src = plain.length ? plain : pool;
@@ -1057,7 +1129,7 @@ export default {
     /** 角色右上角的小字：实际生效的人数变化（区间型只写取用值） */
     setupTag(role) {
       if (!role || !role.selected) return "";
-      const eff = setupEffectOf(role);
+      const eff = setupEffectOf(role, this.roles);
       const label = deltaLabel(eff);
       if (!label) return "";
       // 被剧本可用外来者数量卡住时标注：只标「方向对得上、而且真的没兑现」的角色，
@@ -1074,7 +1146,7 @@ export default {
     /** 小字的悬停说明：这个角色本来能调多少、本次取了哪个值 */
     setupTagTitle(role) {
       if (!role || !role.selected) return "";
-      const eff = setupEffectOf(role);
+      const eff = setupEffectOf(role, this.roles);
       if (!eff) return "";
       const head = `${role.name} 的设置调整：${effectDetail(eff)}。`;
       if (eff.outsider && this.clampInfo.on) {
@@ -1278,7 +1350,7 @@ export default {
             if (done.has(role)) return;
             done.add(role);
             if (!role.selected) return;
-            if (setupEffectOf(role)) pending.push(role);
+            if (setupEffectOf(role, this.roles)) pending.push(role);
           });
         });
         if (!pending.length) break;
