@@ -3,6 +3,16 @@
     <h3>
       请抽取角色
     </h3>
+    <button
+      v-if="!session.isSpectator"
+      type="button"
+      class="draw-peek-btn"
+      :class="{ active: showAllRoles }"
+      :aria-pressed="String(showAllRoles)"
+      @click="showAllRoles = !showAllRoles"
+    >
+      说书人查看角色
+    </button>
     <!-- 牌数决定排几列（见 cols），整个牌子块居中，窗口本身也随内容收紧 -->
     <ul class="tokens" :style="gridStyle">
       <li
@@ -13,8 +23,12 @@
         :style="cardStyle"
       >
         <!-- 盲抽是给玩家看的：牌背与亮出的牌都不能带认知覆盖角标 -->
-        <Token style="visibility: hidden" :role="role" :show-corner="false" />
-        <div class="life"></div>
+        <Token
+          :role="role"
+          :show-corner="false"
+          :style="{ visibility: showAllRoles ? 'visible' : 'hidden' }"
+        />
+        <div class="life" v-if="!showAllRoles"></div>
       </li>
     </ul>
     <ul class="reveal" v-if="Object.keys(displayRole).length !== 0">
@@ -178,6 +192,7 @@ export default {
       seatRoleMap: {},
       lockedSeatRoles: {},
       drawnRoles: [],
+      showAllRoles: false,
       windowWidth: window.innerWidth,
       windowHeight: window.innerHeight
     };
@@ -207,6 +222,7 @@ export default {
       this.orderPos = 0;
       this.seatRoleMap = {};
       this.drawnRoles = [];
+      this.showAllRoles = false;
       // 按魔典锁定：优先用各座位现有角色；若还没配好角色，则用角色池按非旅行者座位顺序锁定
       const players = this.players || [];
       const nonTrav = players
@@ -336,6 +352,21 @@ ul.tokens {
     &:hover {
       transform: scale(1.2);
     }
+  }
+}
+.draw-peek-btn {
+  display: block;
+  margin: 0 auto 10px;
+  padding: 5px 14px;
+  border: 1px solid #888;
+  border-radius: 6px;
+  background: #333;
+  color: #eee;
+  cursor: pointer;
+
+  &.active {
+    background: #2f5d9a;
+    border-color: #5b93d6;
   }
 }
 .roles .modal {
