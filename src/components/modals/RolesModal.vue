@@ -627,7 +627,8 @@ export default {
         if (!opts.allowEmpty) next = from + added.length;
       } else {
         const before = this.teamSelected(team);
-        while (from - removed.length > next) {
+        // 只移走超过新目标的部分：已选比目标少时（例如 2/5）减目标只是把目标降下来，不能动已选牌
+        while (this.teamSelected(team) > next) {
           const role = this.pickOnStage(team, opts.excludeId);
           if (!role) break;
           role.selected = Math.max(0, role.selected - 1);
