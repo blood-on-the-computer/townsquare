@@ -586,19 +586,19 @@ export default {
       const plain = usable.filter(role => !perceptionOf(role));
       return randomElement(plain.length ? plain : usable);
     },
-    /** 已上场的牌里随机取一张移走：带设置调整 / 认知覆盖的牌放到最后才动，别把刚生效的规则抽走 */
+    /** 已上场的牌里随机取一张移走：所有角色同等优先级，按张数加权 */
     pickOnStage(team, excludeId) {
       const roles = this.roleSelection[team] || [];
       const onStage = roles.filter(role => role.selected);
       if (!onStage.length) return null;
-      const tiers = [
-        onStage.filter(role => !role.coverOf && !setupEffectOf(role, this.roles) && !perceptionOf(role)),
-        onStage.filter(role => !role.coverOf),
-        onStage
-      ];
-      const pool = tiers.find(list => list.length) || [];
-      const usable = pool.filter(role => String(role.id) !== String(excludeId || ""));
-      return randomElement(usable.length ? usable : pool);
+      const usable = onStage.filter(role => String(role.id) !== String(excludeId || ""));
+      const candidates = usable.length ? usable : onStage;
+      // 重复角色按张数加权：x3 的牌在候选里占 3 份，而不是和单张牌一样只有 1 份
+      const weighted = [];
+      candidates.forEach(role => {
+        for (let i = 0; i < role.selected; i++) weighted.push(role);
+      });
+      return randomElement(weighted);
     },
     /**
      * 只动一个阵营：目标 ±delta，并真抽 / 真移同样张数的牌。
@@ -636,6 +636,14 @@ export default {
           if (!role.selected) {
             if (role.coverOf) this.$delete(role, "coverOf");
             this.clearCoverOfRole(role.id);
+            if (this.manualPerceived) this.$delete(this.manualPerceived, String(role.id));
+            // 抽到带设置调整的牌时，它彻底下场了，按记录的增量撤销它刚生效的调整
+            if (role._applied || role._appliedNamed) {
+              const beforeUndo = this.targets[team];
+              this.applySetupEffect(role, -1);
+              // 撤销自身也会搬人数，把这一笔算进本次 nudge 的目标里
+              next += (this.targets[team] || 0) - beforeUndo;
+            }
           } else {
             this.prunePerceptionCovers(role);
           }
@@ -646,7 +654,7 @@ export default {
           next = Math.max(next, this.teamSelected(team));
         }
       }
-      if (next === from) return null;
+      if (next === from && !added.length && !removed.length) return null;
       this.$set(this.targets, team, next);
       return { team, from, to: next, added, removed };
     },
@@ -990,19 +998,43 @@ export default {
     randomizeTeam(team) {
       const roles = this.roleSelection[team];
       if (!roles || !roles.length) return;
-      this.clearCoverMarks(team);
-      this.clearDetachedFlags(team);
+
+      // 其他阵营在重抽前已经选好并结算过：先记下来，结算新牌时跳过它们。
+      // 必须在撤销旧调整前记：撤销会 nudgeTeam，可能随机补进尚未结算的新牌。
+      const alreadySettled = new Set();
+      Object.keys(this.roleSelection).forEach(otherTeam => {
+        if (otherTeam === team) return;
+        (this.roleSelection[otherTeam] || []).forEach(role => {
+          if (role.selected) alreadySettled.add(role);
+        });
+      });
+
+      // 先把这一队旧牌带进来的设置调整全部撤回（按当时记录的增量），
+      // 再把它们身上的伪装牌标记摘掉。只清本队自己的，不能误伤其他阵营的伪装牌。
+      const oldSelected = roles.filter(role => role.selected > 0);
+      oldSelected.forEach(role => this.clearCoverOfRole(role.id));
       roles.forEach(role => {
         role.selected = 0;
       });
+      oldSelected.forEach(role => {
+        if (this.manualPerceived) this.$delete(this.manualPerceived, String(role.id));
+        if (role.coverOf) this.$delete(role, "coverOf");
+        if (role._applied || role._appliedNamed) this.applySetupEffect(role, -1);
+      });
+      // 撤回时 shiftTarget / shiftNamedRole 可能随机补进牌来，统一清掉后再重抽
+      roles.forEach(role => {
+        role.selected = 0;
+      });
+      this.clearDetachedFlags(team);
+
       const count = Math.min(this.targets[team] || 0, roles.length);
       const pool = roles.slice();
       for (let i = 0; i < count; i++) {
         const [role] = pool.splice(Math.floor(Math.random() * pool.length), 1);
         role.selected = 1;
       }
-      // 重抽后把伪装牌标记补回（只打标，不动人数）
-      this.ensureCovers(team);
+      // 新抽到的牌也要当场结算设置调整（并补回伪装牌）
+      this.settlePickedRoles(alreadySettled);
     },
     /**
      * 把每个阵营的勾选数量对齐到目标人数：
@@ -1341,16 +1373,19 @@ export default {
      * 随机抽牌后自动结算：把抽到的设置调整牌逐张生效。
      * 结算时补进来的牌本身也可能带设置调整，所以最多扫三轮。
      */
-    settlePickedRoles() {
+    settlePickedRoles(skip) {
       const notes = [];
-      const done = new Set();
+      // skip: 已由前面的流程结算过的角色（例如重抽单个阵营时其他阵营已选的牌）
+      const done = new Set(skip || []);
       for (let round = 0; round < 3; round++) {
         const pending = [];
         Object.keys(this.roleSelection).forEach(team => {
           (this.roleSelection[team] || []).forEach(role => {
             if (done.has(role)) return;
-            done.add(role);
             if (!role.selected) return;
+            // 没选中的牌不能记进 done：结算过程中它可能被 shiftTarget 抽上来，
+            // 下一轮还要能扫到它的设置调整。
+            done.add(role);
             if (setupEffectOf(role, this.roles)) pending.push(role);
           });
         });
