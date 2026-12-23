@@ -39,7 +39,12 @@
       <!-- 隐藏模式 / 复盘视角下的整座点击层：确保点座位任意位置都立即响应 -->
       <div v-if="grimoire.isPublic || session.isReview" class="public-click-catcher" @click.stop="toggleStatus()"></div>
 
-      <div class="shroud" @click="toggleStatus()"></div>
+      <div
+        class="shroud"
+        @click="toggleStatus()"
+        @pointerenter="showTokenAbility"
+        @pointerleave="hideTokenAbility"
+      ></div>
       <div class="life" @click="toggleStatus()"></div>
       <div v-if="player.id" class="avatar">
         <img :src="avatarUrl(player.image)"
@@ -73,6 +78,7 @@
       </div>
 
       <Token
+        ref="token"
         :role="player.role"
         :id="player.id"
         :image="player.image"
@@ -475,6 +481,12 @@ export default {
   },
   methods: {
     reminderIconUrl,
+    showTokenAbility() {
+      if (this.$refs.token) this.$refs.token.showAbility();
+    },
+    hideTokenAbility() {
+      if (this.$refs.token) this.$refs.token.hideAbility();
+    },
     isReminderInverted(reminder) {
       return isReminderInvertedByRole(reminder, this.poisonedRoleIds);
     },

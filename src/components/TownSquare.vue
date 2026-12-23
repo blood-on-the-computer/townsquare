@@ -2,6 +2,8 @@
   <div
     id="townsquare"
     class="square"
+    @pointerover="onNightOrderPointerOver"
+    @pointerout="onNightOrderPointerOut"
     :class="{
       public: grimoire.isPublic,
       review: session.isReview,
@@ -338,10 +340,85 @@ export default {
   },
   beforeDestroy(){
     window.removeEventListener("resize", this.handleResize);
+    this.hideNightOrderTip();
   },
   methods: {
     isReminderInverted(token) {
       return isReminderInvertedByRole(token, getPoisonedRoleIds(this.players));
+    },
+    onNightOrderPointerOver(event) {
+      const em = event.target && event.target.closest && event.target.closest("em");
+      if (!em || !em.parentElement || !em.parentElement.classList.contains("night-order")) return;
+      this.showNightOrderTip(em);
+    },
+    onNightOrderPointerOut(event) {
+      const em = event.target && event.target.closest && event.target.closest("em");
+      if (em === this._nightOrderAnchor) this.hideNightOrderTip();
+    },
+    showNightOrderTip(em) {
+      const row = em.parentElement;
+      let tip = row._nightOrderTip;
+      if (!tip) {
+        for (let i = 0; i < row.children.length; i++) {
+          if (row.children[i].tagName === "SPAN") {
+            tip = row.children[i];
+            break;
+          }
+        }
+      }
+      if (!tip) return;
+      if (this._nightOrderTip === tip) {
+        this.positionNightOrderTip();
+        return;
+      }
+      this.hideNightOrderTip();
+      row._nightOrderTip = tip;
+      this._nightOrderTip = tip;
+      this._nightOrderAnchor = em;
+      tip.classList.add("night-order-tip");
+      tip.classList.add(row.classList.contains("first") ? "night-order-tip-first" : "night-order-tip-other");
+      document.body.appendChild(tip);
+      tip.classList.add("night-order-tip-open");
+      window.addEventListener("scroll", this.hideNightOrderTip, true);
+      window.addEventListener("resize", this.hideNightOrderTip);
+      this.positionNightOrderTip();
+    },
+    hideNightOrderTip() {
+      if (this._nightOrderTip) {
+        this._nightOrderTip.classList.remove("night-order-tip-open");
+        this._nightOrderTip.classList.remove("night-order-tip-on-left");
+        this._nightOrderTip.classList.remove("night-order-tip-on-right");
+      }
+      this._nightOrderTip = null;
+      this._nightOrderAnchor = null;
+      window.removeEventListener("scroll", this.hideNightOrderTip, true);
+      window.removeEventListener("resize", this.hideNightOrderTip);
+    },
+    positionNightOrderTip() {
+      const tip = this._nightOrderTip;
+      const anchor = this._nightOrderAnchor;
+      if (!tip || !anchor) return;
+      const gap = 14;
+      const margin = 8;
+      const rect = anchor.getBoundingClientRect();
+      const width = tip.offsetWidth;
+      const height = tip.offsetHeight;
+      const fitsLeft = rect.left - gap - width >= margin;
+      const fitsRight = rect.right + gap + width <= window.innerWidth - margin;
+      const row = anchor.parentElement;
+      let onLeft = row.classList.contains("first") && !row.closest(".fabled");
+      if (onLeft && !fitsLeft && fitsRight) onLeft = false;
+      else if (!onLeft && !fitsRight && fitsLeft) onLeft = true;
+      else if (!fitsLeft && !fitsRight) onLeft = rect.left > window.innerWidth - rect.right;
+      let left = onLeft ? rect.left - gap - width : rect.right + gap;
+      left = Math.max(margin, Math.min(Math.max(margin, window.innerWidth - margin - width), left));
+      const maxTop = Math.max(margin, window.innerHeight - margin - height);
+      const top = Math.max(margin, Math.min(maxTop, rect.top + rect.height / 2 - height / 2));
+      tip.classList.toggle("night-order-tip-on-left", onLeft);
+      tip.classList.toggle("night-order-tip-on-right", !onLeft);
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+      tip.style.setProperty("--night-order-tip-arrow-y", `${rect.top + rect.height / 2 - top}px`);
     },
     toggleBluffs() {
       this.isBluffsOpen = !this.isBluffsOpen;
@@ -1219,6 +1296,88 @@ export default {
         border-right-color: $townsfolk;
       }
     }
+  }
+}
+
+// 夜序提示原本是 .night-order 的绝对定位子元素，会被窗口/滚动容器裁掉。
+// 悬停时把它挂到 body 上，并用 fixed + 视口边界定位（和 Token 的能力条一样）。
+.night-order-tip {
+  display: flex;
+  position: fixed;
+  top: 0;
+  left: 0;
+  padding: 5px 10px 5px 30px;
+  width: min(350px, calc(100vw - 16px));
+  z-index: 1000;
+  font-size: 70%;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 10px;
+  border: 3px solid black;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5));
+  text-align: left;
+  align-items: center;
+  opacity: 0;
+  transition: opacity 200ms ease-in-out;
+  pointer-events: none;
+
+  &:before {
+    transform: rotate(-90deg);
+    transform-origin: center top;
+    left: -98px;
+    top: 50%;
+    font-size: 100%;
+    position: absolute;
+    font-weight: bold;
+    text-align: center;
+    width: 200px;
+  }
+
+  &:after {
+    content: " ";
+    border: 10px solid transparent;
+    width: 0;
+    height: 0;
+    position: absolute;
+    top: var(--night-order-tip-arrow-y, 50%);
+    transform: translateY(-50%);
+  }
+
+  &.night-order-tip-open {
+    opacity: 1;
+  }
+
+  &.night-order-tip-first {
+    --night-order-tip-color: #{$townsfolk};
+    background: linear-gradient(
+      to right,
+      $townsfolk 0%,
+      rgba(0, 0, 0, 0.5) 20%
+    );
+    &:before {
+      content: "首夜";
+    }
+  }
+
+  &.night-order-tip-other {
+    --night-order-tip-color: #{$demon};
+    background: linear-gradient(to right, $demon 0%, rgba(0, 0, 0, 0.5) 20%);
+    &:before {
+      content: "其他夜";
+    }
+  }
+
+  &.night-order-tip-on-left:after {
+    border-left-color: var(--night-order-tip-color);
+    margin-left: 3px;
+    left: 100%;
+    right: auto;
+  }
+
+  &.night-order-tip-on-right:after {
+    border-right-color: var(--night-order-tip-color);
+    margin-right: 3px;
+    right: 100%;
+    left: auto;
   }
 }
 

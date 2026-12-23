@@ -1,6 +1,12 @@
 <template>
-  <div class="token" @click="setRole" :class="[role.id, { 'hide-corner': !showCorner }]" 
-  :style="tokenBackground"
+  <div
+    class="token"
+    @click="setRole"
+    @pointerenter="showAbility"
+    @pointerleave="onPointerLeave"
+    @pointercancel="hideAbility"
+    :class="[role.id, { 'hide-corner': !showCorner }]"
+    :style="tokenBackground"
   >
     <span
       class="icon"
@@ -37,7 +43,13 @@
     </svg>
     <div class="edition" :class="[`edition-${role.edition}`, role.team]"></div>
     <div class="setup-tag" v-if="tag" :title="tagTitle">{{ tag }}</div>
-    <div class="ability" v-if="role.ability">
+    <div
+      class="ability"
+      v-if="role.ability"
+      ref="ability"
+      :class="{ 'ability-open': abilityOpen, 'ability-on-left': abilityOnLeft }"
+      :style="abilityStyle"
+    >
       {{ role.ability }}
     </div>
   </div>
@@ -90,10 +102,14 @@ export default {
     tokenBackground() {
       return (!!this.id && !!this.image) ? {} : {backgroundImage: `url(${require('../assets/token.png')})`}
     },
-    ...mapState(["grimoire"])
+  ...mapState(["grimoire"])
   },
   data() {
-    return {};
+    return {
+      abilityOpen: false,
+      abilityOnLeft: false,
+      abilityStyle: {}
+    };
   },
   filters: {
     nameToFontSize: name => (name && name.length > 10 ? "90%" : "110%")
@@ -102,6 +118,71 @@ export default {
     roleIconUrl,
     setRole() {
       this.$emit("set-role");
+    },
+    showAbility() {
+      if (!this.role.ability || !this.$refs.ability) return;
+      // 公开视角和唤醒选角列表原本通过 CSS 隐藏能力条，挪到 body 后要在这里拦住
+      if (
+        this.$el.closest &&
+        (this.$el.closest("#townsquare.public") ||
+          this.$el.closest(".wake-role-scroll"))
+      ) {
+        return;
+      }
+      // 能力条脱离会裁切它的窗口/滚动容器，改挂到 body 后按视口坐标 fixed 定位
+      if (this.$refs.ability.parentNode !== document.body) {
+        document.body.appendChild(this.$refs.ability);
+      }
+      this.abilityOpen = true;
+      window.addEventListener("scroll", this.hideAbility, true);
+      window.addEventListener("resize", this.hideAbility);
+      this.$nextTick(this.positionAbility);
+    },
+    onPointerLeave(event) {
+      // 座位牌上半圆被 .shroud 盖住，原来由 CSS 的 .shroud:hover ~ .token .ability
+      // 显示能力条；现在能力条在 body 上，从 token 移到 shroud 时不能把它关掉。
+      const next = event && event.relatedTarget;
+      if (next && next.classList && next.classList.contains("shroud")) return;
+      this.hideAbility();
+    },
+    hideAbility() {
+      this.abilityOpen = false;
+      window.removeEventListener("scroll", this.hideAbility, true);
+      window.removeEventListener("resize", this.hideAbility);
+    },
+    positionAbility() {
+      const tip = this.$refs.ability;
+      if (!tip || !this.abilityOpen) return;
+      const gap = 14;
+      const margin = 8;
+      const rect = this.$el.getBoundingClientRect();
+      const width = tip.offsetWidth;
+      const height = tip.offsetHeight;
+      const fitsRight = rect.right + gap + width <= window.innerWidth - margin;
+      const fitsLeft = rect.left - gap - width >= margin;
+      const onLeft =
+        !fitsRight && (fitsLeft || rect.left > window.innerWidth - rect.right);
+      let left = onLeft ? rect.left - gap - width : rect.right + gap;
+      const maxLeft = Math.max(margin, window.innerWidth - margin - width);
+      left = Math.max(margin, Math.min(maxLeft, left));
+      const maxTop = Math.max(margin, window.innerHeight - margin - height);
+      const top = Math.max(
+        margin,
+        Math.min(maxTop, rect.top + rect.height / 2 - height / 2)
+      );
+      this.abilityOnLeft = onLeft;
+      this.abilityStyle = {
+        left: `${left}px`,
+        top: `${top}px`,
+        "--arrow-y": `${rect.top + rect.height / 2 - top}px`
+      };
+    }
+  },
+  beforeDestroy() {
+    window.removeEventListener("scroll", this.hideAbility, true);
+    window.removeEventListener("resize", this.hideAbility);
+    if (this.$refs.ability && this.$refs.ability.parentNode === document.body) {
+      this.$refs.ability.remove();
     }
   }
 };
@@ -249,40 +330,59 @@ export default {
     }
   }
 
-  .ability {
-    display: flex;
-    position: absolute;
-    padding: 5px 10px;
-    left: 120%;
-    width: 250px;
-    z-index: 25;
-    font-size: 80%;
-    background: rgba(0, 0, 0, 0.5);
-    border-radius: 10px;
-    border: 3px solid black;
-    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5));
-    text-align: left;
-    justify-items: center;
-    align-content: center;
-    align-items: center;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 200ms ease-in-out;
+}
 
-    &:before {
-      content: " ";
-      border: 10px solid transparent;
-      width: 0;
-      height: 0;
-      border-right-color: black;
-      position: absolute;
-      margin-right: 2px;
-      right: 100%;
-    }
+// 能力条会挂到 body 上（避开各窗口的 overflow 裁切），所以不能用 .token 后代选择器。
+.ability {
+  display: flex;
+  position: fixed;
+  top: 0;
+  left: 0;
+  padding: 5px 10px;
+  width: min(250px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  z-index: 1000;
+  font-size: 80%;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 10px;
+  border: 3px solid black;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5));
+  text-align: left;
+  justify-items: center;
+  align-content: center;
+  align-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms ease-in-out;
+
+  &:before {
+    content: " ";
+    border: 10px solid transparent;
+    width: 0;
+    height: 0;
+    border-right-color: black;
+    position: absolute;
+    margin-right: 2px;
+    right: 100%;
+    top: var(--arrow-y, 50%);
+    transform: translateY(-50%);
   }
 
-  &:hover .ability {
+  &.ability-open {
     opacity: 1;
+  }
+
+  &.ability-on-left:before {
+    border-right-color: transparent;
+    border-left-color: black;
+    right: auto;
+    // 留在框内，否则这个朝右的箭头会把 scrollWidth 撑大，底部多出一条横向滚动条
+    left: calc(100% - 20px);
+    margin-right: 0;
+    margin-left: 0;
   }
 }
 </style>
