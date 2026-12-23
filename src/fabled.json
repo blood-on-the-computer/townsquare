@@ -495,5 +495,21 @@
     "image": "https://oss.gstonegames.com/data_file/clocktower/upload/202307/c_0224423169861_0c06b908.jpg",
     "flavor": "我不会让任何人失望的。",
     "ability": "此传奇角色仅提供提示标记，用于在魔典上提示说书人运作"
+  },
+  {
+    "id": "merlin_role_rx9sqnzw",
+    "firstNight": 0,
+    "otherNight": 0,
+    "firstNightReminder": "",
+    "otherNightReminder": "",
+    "reminders": [],
+    "remindersGlobal": [],
+    "setup": false,
+    "name": "低语耳环",
+    "team": "fabled",
+    "edition": "custom",
+    "image": "https://www.merlin-botc.com/uploads/icons/54a95ba99b3cae2214162250795670632c1a68c8b9e94f74684469f6564724fd.png",
+    "iconSource": { "type": "upload" },
+    "ability": "玩家长时间未回应可能由说书人代为行动，该行动不利于他的阵营，随后他会得知说书人的选择。"
   }
 ]
